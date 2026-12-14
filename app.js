@@ -1,16 +1,30 @@
-/* Tile Tile — app shell, four games, play-time limits. No libraries, no network, no tracking. */
+/* Tile Tile — app shell, four games, progress, hints, cards, play-time limits.
+   Settings you may want to change live in config.js. No tracking. */
 (function () {
   'use strict';
 
-  var APP = {
-    name: 'Tile Tile',
-    version: '1.0.0',
+  /* ================= CONFIG ================= */
+  function merge(a, b) {
+    var o = {}, k;
+    for (k in a) o[k] = a[k];
+    if (b && typeof b === 'object') for (k in b) o[k] = (a[k] && typeof a[k] === 'object' && !Array.isArray(a[k]) && b[k] && typeof b[k] === 'object') ? merge(a[k], b[k]) : b[k];
+    return o;
+  }
+  var CFG = merge({
+    appName: 'Tile Tile', version: '1.1.0',
+    appUrl: 'https://harshavarthanep.github.io/TileTile/',
+    downloadUrl: 'https://harshavarthanep.github.io/TileTile/download/',
     products: 'https://harshavarthanep.github.io/products/',
-    feedback: 'mailto:h24creationz@gmail.com?subject=' + encodeURIComponent('Tile Tile feedback')
-  };
+    feedbackEmail: 'h24creationz@gmail.com',
+    hints: { max: 5, firstMinutes: 2, nextMinutes: 3 },
+    peeks: { max: 5, firstMinutes: 2, nextMinutes: 3 },
+    skipEvery: 5, keepRecords: 30,
+    ads: { enabled: false }
+  }, window.TT_CONFIG);
+
   var E = window.Engine;
   var GAMES = {
-    slide:   { name: 'Slide',   desc: 'Rebuild the picture',        color: '#FF9500' },
+    slide:   { name: 'Slide',   desc: 'Rebuild the picture',         color: '#FF9500' },
     connect: { name: 'Connect', desc: 'Join dots, fill every space', color: '#AF52DE' },
     roll:    { name: 'Roll',    desc: 'Build a path for the ball',   color: '#34C759' },
     loop:    { name: 'Loop',    desc: 'Turn tiles to close loops',   color: '#007AFF' }
@@ -25,68 +39,170 @@
     undo: '<svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
     hint: '<svg viewBox="0 0 24 24"><path d="M9.5 18h5M10.5 21h3"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3Z"/></svg>',
     eye: '<svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>',
-    num: '<svg viewBox="0 0 24 24"><path d="M4.5 9l2-1.5V16.5M9.5 9a1.9 1.9 0 0 1 3.4 1.1c0 2-3.4 3.4-3.4 6.4h3.6M15.5 8h3.4l-2 2.8a2.3 2.3 0 1 1-1.6 4.2"/></svg>',
-    photo: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.7"/><path d="M21 15.5l-5-5-8.5 8.5"/></svg>'
+    skip: '<svg viewBox="0 0 24 24"><path d="M5 5.5l9 6.5-9 6.5z"/><path d="M18.5 5.5v13"/></svg>',
+    more: '<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></svg>',
+    replay: '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>',
+    next: '<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
   };
 
   function $(s) { return document.querySelector(s); }
   function now() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
   function fmtTime(s) { s = Math.max(0, s | 0); var h = (s / 3600) | 0, m = ((s % 3600) / 60) | 0, x = s % 60; return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (x < 10 ? '0' : '') + x; }
+  function fmtWait(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return ((s / 60) | 0) + ':' + ('0' + (s % 60)).slice(-2); }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
   var DEBUG = /[?&]debug=1/.test(location.search);
+  var NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  var ELECTRON = /Electron/i.test(navigator.userAgent);
+  var IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function plugin(name) { try { return NATIVE && window.Capacitor.Plugins && window.Capacitor.Plugins[name]; } catch (e) { return null; } }
 
-  /* ================= STORAGE (tiny, self-cleaning) ================= */
+  /* ================= STORAGE (small, self-cleaning, tamper-checked) ================= */
   var Store = (function () {
-    var KEY = 'tiletile:v1';
+    var KEY = 'tiletile:v2', OLD = 'tiletile:v1', SALT = 'tT·h24·tile·tile·2026';
     var ls = null;
     try { ls = window.localStorage; ls.setItem('tiletile:t', '1'); ls.removeItem('tiletile:t'); } catch (e) { ls = null; }
-    function defaults() { return { v: 1, settings: { sound: true, haptics: true, theme: 'auto', numbers: false }, games: {}, solved: 0 }; }
+    function cyrb(str) {
+      var h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+      for (var i = 0, ch; i < str.length; i++) { ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+      h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+      h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+      return (h2 >>> 0).toString(36) + (h1 >>> 0).toString(36);
+    }
+    function sign(s) { return cyrb(SALT + s + '|' + s.length + '|' + SALT); }
+    function bank(kind) { return { n: CFG[kind].max, since: 0, given: 0 }; }
+    function defaults() {
+      return { v: 2, name: '', settings: { sound: true, haptics: true, theme: 'auto', numbers: false, card: 'paper' }, games: {}, solved: 0,
+        banks: { hints: bank('hints'), peeks: bank('peeks') }, stats: { time: 0, stars: 0, hints: 0, days: 0, streak: 0, best: 0, last: '' }, seen: 0, made: Date.now() };
+    }
+    function int(v, lo, hi, d) { v = Math.floor(Number(v)); if (!isFinite(v)) return d; return Math.max(lo, Math.min(hi, v)); }
     function cleanGame(s) {
-      var o = { level: 1, max: 1, recent: [], save: null };
-      if (s && typeof s === 'object') {
-        o.max = E.clampLevel(s.max);
-        o.level = Math.min(E.clampLevel(s.level), o.max);
-        if (Array.isArray(s.recent)) o.recent = s.recent.filter(function (x) { return x && typeof x === 'object'; }).slice(-5);
-        if (s.save && typeof s.save === 'object' && s.save.level === o.level) o.save = s.save;
-      }
+      var o = { level: 1, max: 1, save: null, done: [], skipped: [], skips: 0, earned: 0, used: 0, adSkips: 0, solvedN: 0 };
+      if (!s || typeof s !== 'object') return o;
+      o.max = E.clampLevel(s.max);
+      o.solvedN = int(s.solvedN, 0, E.MAX_LEVEL, 0);
+      o.used = int(s.used, 0, E.MAX_LEVEL, 0);
+      o.adSkips = int(s.adSkips, 0, 9999, 0);
+      // plausibility: you can only reach a level by solving or skipping the ones before it
+      if (o.max - 1 > o.solvedN + o.used) o.max = o.solvedN + o.used + 1;
+      o.level = Math.min(E.clampLevel(s.level), o.max);
+      o.earned = Math.min(int(s.earned, 0, 99999, 0), Math.floor(o.solvedN / CFG.skipEvery) + o.adSkips);
+      o.skips = Math.min(int(s.skips, 0, 999, 0), Math.max(0, o.earned - o.used));
+      if (Array.isArray(s.skipped)) o.skipped = s.skipped.filter(function (l) { return typeof l === 'number' && l >= 1 && l < o.max; }).slice(-300);
+      if (Array.isArray(s.done)) o.done = s.done.filter(function (r) {
+        return r && typeof r === 'object' && typeof r.l === 'number' && r.l >= 1 && r.l <= o.max && r.m >= 0 && r.t >= 0;
+      }).slice(-CFG.keepRecords);
+      if (s.save && typeof s.save === 'object' && typeof s.save.level === 'number' && s.save.level <= o.max) o.save = s.save;
+      return o;
+    }
+    function cleanBank(b, kind) {
+      var o = bank(kind); if (!b || typeof b !== 'object') return o;
+      o.n = int(b.n, 0, CFG[kind].max, o.n); o.since = int(b.since, 0, 9e15, 0); o.given = int(b.given, 0, 99, 0);
       return o;
     }
     function clean(d) {
       var out = defaults(), k;
       if (!d || typeof d !== 'object') d = {};
-      if (d.settings && typeof d.settings === 'object') {
-        for (k in out.settings) if (typeof d.settings[k] === typeof out.settings[k]) out.settings[k] = d.settings[k];
-      }
+      if (typeof d.name === 'string') out.name = d.name.replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 20);
+      if (d.settings && typeof d.settings === 'object') for (k in out.settings) if (typeof d.settings[k] === typeof out.settings[k]) out.settings[k] = d.settings[k];
       if (['auto', 'light', 'dark'].indexOf(out.settings.theme) < 0) out.settings.theme = 'auto';
       ORDER.forEach(function (g) { out.games[g] = cleanGame(d.games && d.games[g]); });
-      out.solved = (typeof d.solved === 'number' && isFinite(d.solved)) ? Math.max(0, Math.floor(d.solved)) : 0;
+      out.solved = ORDER.reduce(function (a, g) { return a + out.games[g].solvedN; }, 0);
+      if (d.banks) { out.banks.hints = cleanBank(d.banks.hints, 'hints'); out.banks.peeks = cleanBank(d.banks.peeks, 'peeks'); }
+      if (d.stats && typeof d.stats === 'object') {
+        var st = d.stats; out.stats = { time: int(st.time, 0, 9e9, 0), stars: int(st.stars, 0, 9e9, 0), hints: int(st.hints, 0, 9e9, 0), days: int(st.days, 0, 99999, 0),
+          streak: int(st.streak, 0, 99999, 0), best: int(st.best, 0, 99999, 0), last: typeof st.last === 'string' ? st.last.slice(0, 10) : '' };
+      }
+      out.seen = int(d.seen, 0, 9e15, 0); out.made = int(d.made, 0, 9e15, Date.now());
       return out;
     }
-    var data;
-    try { data = clean(ls ? JSON.parse(ls.getItem(KEY) || 'null') : null); } catch (e) { data = clean(null); }
-    // remove any leftover keys from older versions so storage never grows
+    var data, tampered = false;
     try {
-      if (ls) for (var i = ls.length - 1; i >= 0; i--) { var key = ls.key(i); if (key && key.indexOf('tiletile') === 0 && key !== KEY) ls.removeItem(key); }
-    } catch (e) {}
+      var raw = ls && ls.getItem(KEY);
+      if (raw) {
+        var obj = JSON.parse(raw);
+        if (obj && typeof obj.s === 'string' && obj.h === sign(obj.s)) data = clean(JSON.parse(obj.s));
+        else {
+          tampered = true;
+          var keep = {}; try { var p = JSON.parse(obj.s); keep = { name: p.name, settings: p.settings }; } catch (e) {}
+          data = clean(keep);
+        }
+      } else {
+        var old = ls && JSON.parse(ls.getItem(OLD) || 'null');
+        data = clean(null);
+        if (old && typeof old === 'object') { // one-time move from version 1.0
+          if (old.settings) data.settings = clean({ settings: old.settings }).settings;
+          ORDER.forEach(function (g) {
+            var o = old.games && old.games[g]; if (!o) return;
+            var max = E.clampLevel(o.max), solved = max - 1;
+            data.games[g] = cleanGame({ level: o.level, max: max, solvedN: solved, earned: Math.floor(solved / CFG.skipEvery), skips: Math.floor(solved / CFG.skipEvery) });
+          });
+          data.solved = ORDER.reduce(function (a, g) { return a + data.games[g].solvedN; }, 0);
+        }
+      }
+    } catch (e) { data = clean(null); }
     function save() {
+      data.solved = ORDER.reduce(function (a, g) { return a + data.games[g].solvedN; }, 0);
       if (!ls) return;
-      try { ls.setItem(KEY, JSON.stringify(data)); }
-      catch (e) { try { ORDER.forEach(function (g) { data.games[g].save = null; data.games[g].recent = []; }); ls.setItem(KEY, JSON.stringify(data)); } catch (e2) {} }
+      var s = JSON.stringify(data);
+      try { ls.setItem(KEY, JSON.stringify({ s: s, h: sign(s) })); }
+      catch (e) {
+        try { ORDER.forEach(function (g) { data.games[g].save = null; data.games[g].done = data.games[g].done.slice(-5); }); s = JSON.stringify(data); ls.setItem(KEY, JSON.stringify({ s: s, h: sign(s) })); } catch (e2) {}
+      }
     }
+    try {
+      if (ls) for (var i = ls.length - 1; i >= 0; i--) { var key = ls.key(i); if (key && key.indexOf('tiletile') === 0 && key !== KEY && key !== OLD) ls.removeItem(key); }
+      if (ls && ls.getItem(OLD)) { save(); ls.removeItem(OLD); }
+    } catch (e) {}
+    function b64e(s) { return btoa(unescape(encodeURIComponent(s))); }
+    function b64d(s) { return decodeURIComponent(escape(atob(s))); }
     return {
       get data() { return data; },
       g: function (id) { return data.games[id]; },
       save: save,
-      reset: function () { var s = data.settings; data = clean(null); data.settings = s; save(); },
+      tampered: function () { var t = tampered; tampered = false; return t; },
+      reset: function () { var keep = { name: data.name, settings: data.settings }; data = clean(keep); save(); },
+      exportText: function () { var s = JSON.stringify(data); return 'TILETILE1:' + b64e(JSON.stringify({ app: 'tiletile', at: Date.now(), s: s, h: sign(s) })); },
+      importText: function (txt) {
+        var o = JSON.parse(b64d(String(txt).trim().replace(/^TILETILE1:/, '')));
+        if (!o || o.app !== 'tiletile' || typeof o.s !== 'string' || o.h !== sign(o.s)) throw new Error('bad');
+        data = clean(JSON.parse(o.s)); save();
+      },
       persistent: !!ls,
       bytes: function () { try { return (ls && ls.getItem(KEY) || '').length; } catch (e) { return 0; } }
     };
   })();
+  var D = function () { return Store.data; };
+
+  /* ================= HINT & PEEK BANKS (refill over time, even while the app is closed) ================= */
+  var Bank = {
+    cfg: function (k) { return CFG[k]; },
+    refresh: function (k) {
+      var b = D().banks[k], c = CFG[k], t = Date.now();
+      if (D().seen && t < D().seen - 120000) { if (b.n < c.max) { b.since = t; b.given = 0; } } // clock moved back: restart the wait
+      D().seen = t;
+      while (b.n < c.max && b.since && t >= this.next(k)) { b.n++; b.given++; }
+      if (b.n >= c.max) { b.n = c.max; b.since = 0; b.given = 0; }
+      else if (!b.since) { b.since = t; b.given = 0; }
+    },
+    next: function (k) { var b = D().banks[k], c = CFG[k]; return b.since + c.firstMinutes * 60000 + b.given * c.nextMinutes * 60000; },
+    count: function (k) { this.refresh(k); return D().banks[k].n; },
+    wait: function (k) { this.refresh(k); var b = D().banks[k]; return b.n >= CFG[k].max ? 0 : Math.max(0, this.next(k) - Date.now()); },
+    use: function (k) {
+      this.refresh(k); var b = D().banks[k];
+      if (b.n <= 0) return false;
+      if (b.n >= CFG[k].max) { b.since = Date.now(); b.given = 0; }
+      b.n--; Store.save(); return true;
+    },
+    refund: function (k) { var b = D().banks[k]; b.n = Math.min(CFG[k].max, b.n + 1); if (b.n >= CFG[k].max) { b.since = 0; b.given = 0; } Store.save(); },
+    add: function (k) { this.refund(k); }
+  };
 
   /* ================= SOUND & VIBRATION ================= */
   var Sfx = {
     ctx: null,
     unlock: function () {
-      if (!Store.data.settings.sound) return;
+      if (!D().settings.sound) return;
       try {
         if (!this.ctx) { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; this.ctx = new AC(); }
         if (this.ctx.state === 'suspended') this.ctx.resume();
@@ -95,13 +211,11 @@
     tone: function (f, d, type, g, when) {
       var c = this.ctx, o = c.createOscillator(), gn = c.createGain(), t = c.currentTime + (when || 0);
       o.type = type || 'sine'; o.frequency.value = f;
-      gn.gain.setValueAtTime(0.0001, t);
-      gn.gain.exponentialRampToValueAtTime(g || 0.05, t + 0.01);
-      gn.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(g || 0.05, t + 0.01); gn.gain.exponentialRampToValueAtTime(0.0001, t + d);
       o.connect(gn); gn.connect(c.destination); o.start(t); o.stop(t + d + 0.03);
     },
     play: function (name) {
-      if (!Store.data.settings.sound) return;
+      if (!D().settings.sound || Pause.ad) return;
       this.unlock(); if (!this.ctx) return;
       var self = this;
       try {
@@ -110,30 +224,29 @@
         else if (name === 'pop') this.tone(880, 0.09, 'sine', 0.05);
         else if (name === 'star') { this.tone(1175, 0.12, 'sine', 0.05); this.tone(1568, 0.16, 'sine', 0.04, 0.07); }
         else if (name === 'hint') { this.tone(740, 0.1, 'sine', 0.04); this.tone(988, 0.14, 'sine', 0.04, 0.08); }
-        else if (name === 'win') [523, 659, 784, 1047].forEach(function (f, i) { self.tone(f, 0.3, 'sine', 0.05, i * 0.09); });
+        else if (name === 'win') [523, 659, 784, 1047, 1319].forEach(function (f, i) { self.tone(f, 0.32, 'sine', 0.05, i * 0.08); });
       } catch (e) {}
     }
   };
   var canVibrate = typeof navigator.vibrate === 'function';
-  function buzz(p) { if (canVibrate && Store.data.settings.haptics) try { navigator.vibrate(p); } catch (e) {} }
+  function buzz(p) { if (canVibrate && D().settings.haptics && !Pause.ad) try { navigator.vibrate(p); } catch (e) {} }
+  var Pause = { ad: false };
 
   /* ================= THEME ================= */
   var C = {};
   var darkMQ = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-  function isDark() { var t = Store.data.settings.theme; return t === 'dark' || (t === 'auto' && darkMQ && darkMQ.matches); }
+  function isDark() { var t = D().settings.theme; return t === 'dark' || (t === 'auto' && darkMQ && darkMQ.matches); }
   function readColors() {
     var cs = getComputedStyle(document.documentElement);
-    ['bg', 'card', 'fg', 'muted', 'line', 'board', 'tile', 'tile-fixed', 'pipe', 'dot', 'accent'].forEach(function (k) {
-      C[k.replace('-', '_')] = cs.getPropertyValue('--' + k).trim() || '#888';
-    });
+    ['bg', 'card', 'fg', 'muted', 'line', 'board', 'tile', 'tile-fixed', 'pipe', 'dot', 'accent'].forEach(function (k) { C[k.replace('-', '_')] = cs.getPropertyValue('--' + k).trim() || '#888'; });
   }
   function applyTheme() {
-    var t = Store.data.settings.theme;
+    var t = D().settings.theme;
     document.documentElement.setAttribute('data-theme', t);
     var metas = document.querySelectorAll('meta[name="theme-color"]');
     for (var i = 0; i < metas.length; i++) {
-      var isDarkMeta = /dark/.test(metas[i].getAttribute('media') || '');
-      metas[i].setAttribute('content', t === 'auto' ? (isDarkMeta ? '#000000' : '#F2F2F7') : (t === 'dark' ? '#000000' : '#F2F2F7'));
+      var dm = /dark/.test(metas[i].getAttribute('media') || '');
+      metas[i].setAttribute('content', t === 'auto' ? (dm ? '#000000' : '#F2F2F7') : (t === 'dark' ? '#000000' : '#F2F2F7'));
     }
     readColors(); requestDraw();
   }
@@ -151,17 +264,13 @@
   }
   function starPath(ctx, cx, cy, R) {
     ctx.beginPath();
-    for (var i = 0; i < 10; i++) {
-      var a = -Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? R * 0.45 : R;
-      ctx.lineTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad);
-    }
+    for (var i = 0; i < 10; i++) { var a = -Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? R * 0.45 : R; ctx.lineTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad); }
     ctx.closePath();
   }
   function alpha(hex, a) {
     var h = hex.replace('#', ''); if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
     var n = parseInt(h, 16); return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
   }
-
   var _emoji = null;
   function emojiOK() {
     if (_emoji !== null) return _emoji;
@@ -175,8 +284,6 @@
     } catch (e) { _emoji = true; }
     return _emoji;
   }
-
-  /* Picture for Slide: drawn by code (no image files, works offline, nothing to download). */
   function makePicture(L, size) {
     var c = document.createElement('canvas'); c.width = c.height = size;
     var g = c.getContext('2d'), h = L.hue, r = E.makeRng(L.deco), i;
@@ -202,7 +309,6 @@
     g.shadowColor = 'rgba(0,0,0,.22)'; g.shadowBlur = size * 0.04; g.shadowOffsetY = size * 0.015;
     if (emojiOK()) g.fillText(L.pic.e, size / 2, size * 0.54);
     else {
-      // device has no emoji font: draw the picture's name instead
       g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.92)';
       g.beginPath(); g.arc(size / 2, size * 0.5, size * 0.3, 0, Math.PI * 2); g.fill();
       g.fillStyle = 'hsl(' + h + ',55%,32%)';
@@ -212,14 +318,25 @@
     }
     return c;
   }
+  // runs a list of taps one after another (used by hints) — finishes in about 2.5 seconds at most
+  function autoPlay(taps, step, done) {
+    var i = 0, delay = Math.max(14, Math.min(130, 2500 / Math.max(1, taps.length)));
+    (function go() {
+      if (i >= taps.length) { done(); return; }
+      if (step(taps[i++]) === false) { done(); return; }
+      setTimeout(go, delay);
+    })();
+  }
 
   /* ================= GAME: SLIDE ================= */
-  function SlideCtrl(L, saved, api) {
+  function SlideCtrl(L, saved, api, opt) {
     var n = L.n, cells = n * n, B = cells - 1;
     var tiles = L.tiles.slice();
     if (saved && Array.isArray(saved.tiles) && saved.tiles.length === cells &&
         saved.tiles.slice().sort(function (a, b) { return a - b; }).every(function (v, i) { return v === i; })) tiles = saved.tiles.slice();
-    var blank = tiles.indexOf(B), won = false, peekUntil = 0, winT = 0, custom = null;
+    var won = false, winT = 0;
+    if (opt.done) { tiles = tiles.map(function (_, i) { return i; }); won = true; winT = 1; }
+    var blank = tiles.indexOf(B), peekUntil = 0, custom = null, busy = false;
     var disp = new Float32Array(cells * 2), box = { x: 0, y: 0, s: 100 }, pic = null, picPx = 0, start = null;
     function snap() { tiles.forEach(function (id, p) { disp[id * 2] = p % n; disp[id * 2 + 1] = (p / n) | 0; }); }
     snap();
@@ -233,15 +350,15 @@
       return (c < 0 || r < 0 || c >= n || r >= n) ? -1 : r * n + c;
     }
     function solved() { for (var i = 0; i < cells; i++) if (tiles[i] !== i) return false; return true; }
-    function tryMove(p) {
-      if (won || p < 0 || p === blank) return false;
+    function tryMove(p, auto) {
+      if (won || p < 0 || p === blank || (busy && !auto)) return false;
       var pr = (p / n) | 0, pc = p % n, br = (blank / n) | 0, bc = blank % n, step, c, r, count = 0;
       if (pr !== br && pc !== bc) return false;
-      api.before();
+      if (!auto) api.before();
       if (pr === br) { step = pc < bc ? -1 : 1; for (c = bc; c !== pc; c += step) { tiles[pr * n + c] = tiles[pr * n + c + step]; count++; } }
       else { step = pr < br ? -1 : 1; for (r = br; r !== pr; r += step) { tiles[r * n + bc] = tiles[(r + step) * n + bc]; count++; } }
       tiles[p] = B; blank = p;
-      api.after(count, 'move');
+      api.after(count, 'move', auto);
       if (solved()) { won = true; api.solved({ text: custom ? 'You rebuilt your photo.' : 'You rebuilt the ' + L.pic.name + ' ' + L.pic.e }); }
       return true;
     }
@@ -299,32 +416,51 @@
         else if (k === 'ArrowUp' && br < n - 1) tryMove(blank + n);
         else if (k === 'ArrowDown' && br > 0) tryMove(blank - n);
       },
-      hint: function () { peekUntil = now() + 1800; api.redraw(); return true; },
+      hint: function () {
+        if (won || busy) return false;
+        var taps = E.slideHint(tiles, n, 2); if (!taps.length) return false;
+        api.before(); busy = true;
+        autoPlay(taps, function (p) { return tryMove(p, true); }, function () { busy = false; api.redraw(); });
+        return true;
+      },
+      peek: function () { if (won) return false; peekUntil = now() + 1800; api.redraw(); return true; },
       setPhoto: function (canvas) { custom = canvas; pic = canvas; api.redraw(); },
       snapshot: function () { return tiles.slice(); },
       restore: function (t) { tiles = t.slice(); blank = tiles.indexOf(B); },
       serialize: function () { return { tiles: tiles.slice() }; },
       stats: function () { return ''; },
-      debugSolve: function () { tiles = tiles.map(function (_, i) { return i; }); tiles[B] = B; blank = B; won = true; api.solved({ text: 'You rebuilt the ' + L.pic.name + ' ' + L.pic.e }); },
-      get won() { return won; }
+      debugSolve: function () { tiles = tiles.map(function (_, i) { return i; }); blank = B; won = true; api.solved({ text: 'You rebuilt the ' + L.pic.name + ' ' + L.pic.e }); },
+      get won() { return won; }, get busy() { return busy; }
     };
   }
 
   /* ================= GAME: ROLL ================= */
-  function RollCtrl(L, saved, api) {
-    var n = L.n, cells = n * n, byId = [], i;
+  function RollCtrl(L, saved, api, opt) {
+    var n = L.n, cells = n * n, byId = [];
     L.grid.forEach(function (t) { byId[t.id] = t; });
     function cloneT(t) { return { k: t.k, m: t.m, fx: t.fx, st: t.st, id: t.id, got: false }; }
-    var grid = L.grid.map(cloneT);
-    if (saved && Array.isArray(saved.order) && saved.order.length === cells) {
+    function fromOrder(order) {
+      if (!Array.isArray(order) || order.length !== cells) return null;
       try {
         var seen = {};
-        var g2 = saved.order.map(function (id) { if (!byId[id] || seen[id]) throw 0; seen[id] = 1; return cloneT(byId[id]); });
+        var g2 = order.map(function (id) { if (!byId[id] || seen[id]) throw 0; seen[id] = 1; return cloneT(byId[id]); });
         g2.forEach(function (t, j) { if (t.fx && t.id !== j) throw 0; });
-        grid = g2;
-      } catch (e) {}
+        return g2;
+      } catch (e) { return null; }
     }
-    var off = {}, trace = E.rollTrace(grid, n), won = false, ball = null, hintUntil = 0, collected = 0, box = { x: 0, y: 0, s: 100 }, start = null;
+    var grid = L.grid.map(cloneT), log = [];
+    var won = false, ballDone = false;
+    if (opt.done) {
+      var orig = []; L.grid.forEach(function (t) { orig[t.id] = cloneT(t); });
+      var g3 = saved && fromOrder(saved.order);
+      grid = (g3 && E.rollTrace(g3, n).ok) ? g3 : orig;
+      won = true; ballDone = true;
+      E.rollTrace(grid, n).path.forEach(function (c) { if (grid[c].st) grid[c].got = true; });
+    } else if (saved) {
+      var g4 = fromOrder(saved.order);
+      if (g4) { grid = g4; if (Array.isArray(saved.log) && saved.log.length < 5000 && saved.log.every(function (v) { return typeof v === 'number'; })) log = saved.log.slice(); }
+    }
+    var off = {}, trace = E.rollTrace(grid, n), ball = null, hintCell = -1, hintUntil = 0, collected = 0, busy = false, box = { x: 0, y: 0, s: 100 }, start = null;
     var accent = api.accent;
     function cellAt(x, y) {
       var cs = box.s / n, c = Math.floor((x - box.x) / cs), r = Math.floor((y - box.y) / cs);
@@ -340,21 +476,23 @@
       ball = { pts: pts, i: 0, t: 0, last: now() };
       api.redraw();
     }
-    function tryMove(p) {
-      if (won || ball || p < 0) return;
-      var t = grid[p]; if (t.fx || t.k === 'empty') return;
+    function tryMove(p, auto) {
+      if (won || ball || p < 0 || (busy && !auto)) return false;
+      var t = grid[p]; if (t.fx || t.k === 'empty') return false;
       for (var d = 0; d < 4; d++) {
         var q = E.nb(p, d, n, n);
         if (q >= 0 && grid[q].k === 'empty') {
-          api.before();
+          if (!auto) api.before();
           var e = grid[q]; grid[q] = t; grid[p] = e;
           off[t.id] = [(p % n) - (q % n), ((p / n) | 0) - ((q / n) | 0)];
-          api.after(1, 'move');
+          log.push(p); if (log.length > 5000) log = [];
+          api.after(1, 'move', auto);
           trace = E.rollTrace(grid, n);
           if (trace.ok) startBall();
-          return;
+          return true;
         }
       }
+      return false;
     }
     function drawPipes(ctx, m, cx, cy, half, color, width) {
       ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round';
@@ -365,18 +503,26 @@
       if (m & 8) { ctx.moveTo(cx, cy); ctx.lineTo(cx - half, cy); }
       ctx.stroke();
     }
+    function endCell() { for (var j = 0; j < cells; j++) if (grid[j].k === 'end') return j; return 0; }
     return {
       layout: function (w, h) { var s = Math.floor(Math.min(w, h)) - 8; box = { x: Math.round((w - s) / 2), y: Math.round((h - s) / 2), s: Math.max(40, s) }; },
       draw: function (ctx) {
-        var x = box.x, y = box.y, s = box.s, cs = s / n, gap = cs * 0.035, rad = Math.min(14, cs * 0.16), anim = false, j;
+        var x = box.x, y = box.y, s = box.s, cs = s / n, gap = cs * 0.035, rad = Math.min(14, cs * 0.16), anim = false, j, tn = now();
         ctx.fillStyle = C.board; rr(ctx, x - 4, y - 4, s + 8, s + 8, rad + 4); ctx.fill();
         var lit = {}; trace.path.forEach(function (c) { lit[c] = 1; });
         for (var p = 0; p < cells; p++) {
           var t = grid[p]; if (t.k === 'empty') continue;
           var o = off[t.id], ox = 0, oy = 0;
-          if (o) { o[0] *= 0.6; o[1] *= 0.6; if (Math.abs(o[0]) + Math.abs(o[1]) < 0.004) delete off[t.id]; else anim = true; ox = o[0]; oy = o[1]; }
+          if (o) {
+            o[0] *= 0.6; o[1] *= 0.6; ox = o[0]; oy = o[1];
+            if (Math.abs(o[0]) + Math.abs(o[1]) < 0.004) { delete off[t.id]; o = null; ox = 0; oy = 0; } else anim = true;
+          }
           var px = x + (p % n + ox) * cs + gap, py = y + (((p / n) | 0) + oy) * cs + gap, w = cs - gap * 2, cx = px + w / 2, cy = py + w / 2;
           ctx.fillStyle = t.fx ? C.tile_fixed : C.tile; rr(ctx, px, py, w, w, rad); ctx.fill();
+          if (p === hintCell && tn < hintUntil) {
+            anim = true; ctx.save(); ctx.strokeStyle = accent; ctx.lineWidth = 3; ctx.shadowColor = accent; ctx.shadowBlur = 14;
+            rr(ctx, px + 1.5, py + 1.5, w - 3, w - 3, rad); ctx.stroke(); ctx.restore();
+          }
           if (t.fx && t.k === 'pipe') {
             ctx.fillStyle = C.pipe;
             [[0.13, 0.13], [0.87, 0.13], [0.13, 0.87], [0.87, 0.87]].forEach(function (q) { ctx.beginPath(); ctx.arc(px + w * q[0], py + w * q[1], Math.max(1.2, w * 0.035), 0, 7); ctx.fill(); });
@@ -394,20 +540,9 @@
           }
           if (t.st && !t.got) { ctx.fillStyle = '#FFCC00'; starPath(ctx, cx, cy, cs * 0.17); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.12)'; ctx.lineWidth = 1; ctx.stroke(); }
         }
-        if (now() < hintUntil) {
-          anim = true;
-          ctx.save(); ctx.setLineDash([cs * 0.08, cs * 0.08]);
-          for (var key in L.sol) {
-            var c = +key, hx = x + (c % n) * cs + cs / 2, hy = y + ((c / n) | 0) * cs + cs / 2;
-            ctx.globalAlpha = 0.85; drawPipes(ctx, L.sol[key], hx, hy, cs / 2 - gap, accent, cs * 0.06);
-            ctx.globalAlpha = 0.5; ctx.strokeStyle = accent; ctx.lineWidth = 2; rr(ctx, x + (c % n) * cs + gap * 2, y + ((c / n) | 0) * cs + gap * 2, cs - gap * 4, cs - gap * 4, rad); ctx.stroke();
-          }
-          ctx.restore();
-        }
-        // ball
         var bx, by;
         if (ball) {
-          var tnow = now(), dt = Math.min(0.05, (tnow - ball.last) / 1000); ball.last = tnow;
+          var dt = Math.min(0.05, (tn - ball.last) / 1000); ball.last = tn;
           ball.t += dt * Math.max(9, ball.pts.length / 2.4);
           while (ball.t >= 1 && ball.i < ball.pts.length - 1) {
             ball.t -= 1; ball.i++;
@@ -422,7 +557,9 @@
             bx = a[0] + (b[0] - a[0]) * ball.t; by = a[1] + (b[1] - a[1]) * ball.t; anim = true;
           }
         } else {
-          for (j = 0; j < cells; j++) if (grid[j].k === 'start') { bx = j % n + 0.5; by = ((j / n) | 0) + 0.5; break; }
+          var bc = ballDone ? endCell() : -1;
+          if (bc < 0) for (j = 0; j < cells; j++) if (grid[j].k === 'start') { bc = j; break; }
+          bx = bc % n + 0.5; by = ((bc / n) | 0) + 0.5;
         }
         var X = x + bx * cs, Y = y + by * cs, R = cs * 0.17;
         var gr = ctx.createRadialGradient(X - R * 0.35, Y - R * 0.4, R * 0.1, X, Y, R);
@@ -450,23 +587,33 @@
         else if (k === 'ArrowUp' && er < n - 1) tryMove(e + n);
         else if (k === 'ArrowDown' && er > 0) tryMove(e - n);
       },
-      hint: function () { if (won || ball) return false; hintUntil = now() + 2800; api.redraw(); return true; },
-      snapshot: function () { return grid.slice(); },
-      restore: function (g) { grid = g.slice(); off = {}; trace = E.rollTrace(grid, n); },
-      serialize: function () { return { order: grid.map(function (t) { return t.id; }) }; },
-      stats: function () { var on = 0; trace.path.forEach(function (c) { if (grid[c].st) on++; }); return L.stars ? ' · <b>★ ' + (ball ? collected : on) + '/' + L.stars + '</b>' : ''; },
+      hint: function () {
+        if (won || ball || busy) return false;
+        var h = E.rollHint(grid, n, L, log); if (!h || !h.taps.length) return false;
+        api.before(); busy = true;
+        autoPlay(h.taps, function (p) { return tryMove(p, true); }, function () {
+          busy = false; hintCell = h.cell; hintUntil = now() + 1500; api.redraw();
+        });
+        return true;
+      },
+      snapshot: function () { return { g: grid.slice(), l: log.length }; },
+      restore: function (s) { grid = s.g.slice(); log.length = Math.min(log.length, s.l); off = {}; trace = E.rollTrace(grid, n); },
+      serialize: function () { return { order: grid.map(function (t) { return t.id; }), log: log.slice(-2000) }; },
+      stats: function () { var on = 0; trace.path.forEach(function (c) { if (grid[c].st) on++; }); return L.stars ? ' · <b>★ ' + (ball || won ? (ballDone && !ball ? on : collected) : on) + '/' + L.stars + '</b>' : ''; },
       debugSolve: function () { var g = []; grid.forEach(function (t) { g[t.id] = t; }); grid = g; trace = E.rollTrace(grid, n); if (trace.ok) startBall(); },
-      get won() { return won; }
+      get won() { return won; }, get busy() { return busy || !!(ball && !won); }
     };
   }
 
   /* ================= GAME: LOOP ================= */
-  function LoopCtrl(L, saved, api) {
+  function LoopCtrl(L, saved, api, opt) {
     var rows = L.rows, cols = L.cols, cells = rows * cols;
     function rotEq(a, b) { for (var k = 0; k < 4; k++) { if (a === b) return true; a = E.rot(a); } return false; }
-    var cur = L.cur.slice();
-    if (saved && Array.isArray(saved.cur) && saved.cur.length === cells && saved.cur.every(function (m, j) { return typeof m === 'number' && rotEq(m, L.sol[j]); })) cur = saved.cur.slice();
-    var ang = new Float32Array(cells), won = false, winT = 0, box = { x: 0, y: 0, cs: 40 }, start = null;
+    function validCur(c) { return Array.isArray(c) && c.length === cells && c.every(function (m, j) { return typeof m === 'number' && rotEq(m, L.sol[j]); }); }
+    var cur = L.cur.slice(), won = false, winT = 0;
+    if (opt.done) { cur = (saved && validCur(saved.cur) && E.loopSolved(saved.cur, rows, cols)) ? saved.cur.slice() : L.sol.slice(); won = true; winT = 1; }
+    else if (saved && validCur(saved.cur)) cur = saved.cur.slice();
+    var ang = new Float32Array(cells), box = { x: 0, y: 0, cs: 40 }, start = null, glowUntil = 0;
     var BASES = [1, 5, 3, 7, 15];
     function shapeOf(m) {
       for (var b = 0; b < BASES.length; b++) { var x = BASES[b]; for (var k = 0; k < 4; k++) { if (x === m) return [BASES[b], k]; x = E.rot(x); } }
@@ -475,6 +622,15 @@
     function cellAt(x, y) {
       var c = Math.floor((x - box.x) / box.cs), r = Math.floor((y - box.y) / box.cs);
       return (c < 0 || r < 0 || c >= cols || r >= rows) ? -1 : r * cols + c;
+    }
+    // a tile is "connected" when every line it has meets a line from its neighbour
+    function connected(p) {
+      var m = cur[p]; if (!m) return false;
+      for (var d = 0; d < 4; d++) {
+        if (!(m & E.DIRS[d][0])) continue;
+        var q = E.nb(p, d, rows, cols); if (q < 0 || !(cur[q] & E.DIRS[d][3])) return false;
+      }
+      return true;
     }
     function check() {
       if (!won && E.loopSolved(cur, rows, cols)) { won = true; api.solved({ text: 'Every loop is closed.', delay: 700 }); }
@@ -486,15 +642,18 @@
     return {
       layout: function (w, h) { var cs = Math.floor(Math.min((w - 4) / cols, (h - 4) / rows)); box = { cs: Math.max(12, cs), x: Math.round((w - cs * cols) / 2), y: Math.round((h - cs * rows) / 2) }; },
       draw: function (ctx) {
-        var cs = box.cs, h = cs / 2, anim = false;
+        var cs = box.cs, h = cs / 2, anim = false, glow = now() < glowUntil;
         if (won) { winT = Math.min(1, winT + 0.04); if (winT < 1) anim = true; }
-        var col = won ? api.accent : C.fg;
-        ctx.lineWidth = cs * 0.13; ctx.lineCap = 'round'; ctx.strokeStyle = col;
+        if (glow) anim = true;
+        ctx.lineWidth = cs * 0.13; ctx.lineCap = 'round';
         for (var p = 0; p < cells; p++) {
           var m = cur[p]; if (!m) continue;
           if (ang[p]) { ang[p] *= 0.62; if (Math.abs(ang[p]) < 0.01) ang[p] = 0; else anim = true; }
           var sh = shapeOf(m), cx = box.x + (p % cols) * cs + h, cy = box.y + ((p / cols) | 0) * cs + h;
+          var lit = won || (glow && connected(p));
           ctx.save(); ctx.translate(cx, cy); ctx.rotate(sh[1] * Math.PI / 2 + ang[p]);
+          ctx.strokeStyle = lit ? api.accent : C.fg;
+          if (lit && !won) { ctx.shadowColor = api.accent; ctx.shadowBlur = cs * 0.35; }
           if (won) { var sc = 1 + Math.sin(winT * Math.PI) * 0.06; ctx.scale(sc, sc); }
           var b = sh[0], r0 = cs * 0.19;
           if (b === 1) {
@@ -532,6 +691,7 @@
         var p = wrong[Math.floor(Math.random() * wrong.length)];
         api.before();
         var k = 0; while (cur[p] !== L.sol[p] && k < 4) { cur[p] = E.rot(cur[p]); ang[p] -= Math.PI / 2; k++; }
+        glowUntil = now() + 1700;
         api.redraw(); check(); return true;
       },
       snapshot: function () { return cur.slice(); },
@@ -539,12 +699,12 @@
       serialize: function () { return { cur: cur.slice() }; },
       stats: function () { return ''; },
       debugSolve: function () { cur = L.sol.slice(); api.redraw(); check(); },
-      get won() { return won; }
+      get won() { return won; }, get busy() { return false; }
     };
   }
 
   /* ================= GAME: CONNECT ================= */
-  function ConnectCtrl(L, saved, api) {
+  function ConnectCtrl(L, saved, api, opt) {
     var n = L.n, cells = n * n, K = L.dots.length, j;
     var endColor = new Int16Array(cells); for (j = 0; j < cells; j++) endColor[j] = -1;
     L.dots.forEach(function (d, k) { endColor[d.a] = k; endColor[d.b] = k; });
@@ -564,16 +724,22 @@
       }
       return true;
     }
-    var paths = L.dots.map(function () { return []; });
-    if (saved && valid(saved.paths)) paths = saved.paths.map(function (p) { return p.slice(); });
-    var active = -1, snapB = null, won = false, lastCell = -1, box = { x: 0, y: 0, s: 100 }, pointer = null, warned = '';
-    function clone() { return paths.map(function (p) { return p.slice(); }); }
-    function owners() { var o = new Int16Array(cells); for (var i = 0; i < cells; i++) o[i] = -1; paths.forEach(function (p, k) { p.forEach(function (c) { o[c] = k; }); }); return o; }
+    var paths = L.dots.map(function () { return []; }), won = false;
     function complete(k) {
       var p = paths[k]; if (p.length < 2) return false;
       var d = L.dots[k], a = p[0], b = p[p.length - 1];
       return (a === d.a && b === d.b) || (a === d.b && b === d.a);
     }
+    function owners() { var o = new Int16Array(cells); for (var i = 0; i < cells; i++) o[i] = -1; paths.forEach(function (p, k) { p.forEach(function (c) { o[c] = k; }); }); return o; }
+    function filledCount() { var o = owners(), f = 0; for (var i = 0; i < cells; i++) if (o[i] >= 0) f++; return f; }
+    function allDone() { for (var k = 0; k < K; k++) if (!complete(k)) return false; return filledCount() === cells; }
+    if (opt.done) {
+      if (saved && valid(saved.paths)) paths = saved.paths.map(function (p) { return p.slice(); });
+      if (!allDone()) paths = L.sol.map(function (s) { return s.slice(); });
+      won = true;
+    } else if (saved && valid(saved.paths)) paths = saved.paths.map(function (p) { return p.slice(); });
+    var active = -1, snapB = null, lastCell = -1, box = { x: 0, y: 0, s: 100 }, pointer = null, warned = '';
+    function clone() { return paths.map(function (p) { return p.slice(); }); }
     function cellAt(x, y) {
       var cs = box.s / n, c = Math.floor((x - box.x) / cs), r = Math.floor((y - box.y) / cs);
       return (c < 0 || r < 0 || c >= n || r >= n) ? -1 : r * n + c;
@@ -601,12 +767,11 @@
       }
       var pp = paths[active]; lastCell = pp[pp.length - 1];
     }
-    function filledCount() { var o = owners(), f = 0; for (var i = 0; i < cells; i++) if (o[i] >= 0) f++; return f; }
     function check() {
       var all = true; for (var k = 0; k < K; k++) if (!complete(k)) { all = false; break; }
       if (!all) { warned = ''; return; }
       if (filledCount() === cells) { won = true; api.solved({ text: 'Every dot is connected.' }); }
-      else { var sig = JSON.stringify(paths); if (warned !== sig) { warned = sig; api.toast('Nice! Now fill every dot to finish'); } }
+      else { var sig = JSON.stringify(paths); if (warned !== sig) { warned = sig; api.toast('Nice! Now fill every dot to finish', '✨'); } }
     }
     return {
       layout: function (w, h) { var s = Math.floor(Math.min(w, h)) - 4; box = { x: Math.round((w - s) / 2), y: Math.round((h - s) / 2), s: Math.max(40, s) }; },
@@ -665,15 +830,15 @@
       key: function () {},
       hint: function () {
         if (won) return false;
-        var pick = -1, k;
-        for (k = 0; k < K; k++) if (!complete(k)) { pick = k; break; }
-        if (pick < 0) for (k = 0; k < K; k++) { if (paths[k].slice().sort().join() !== L.sol[k].slice().sort().join()) { pick = k; break; } }
-        if (pick < 0) return false;
+        var pk = -1, k;
+        for (k = 0; k < K; k++) if (!complete(k)) { pk = k; break; }
+        if (pk < 0) for (k = 0; k < K; k++) { if (paths[k].slice().sort().join() !== L.sol[k].slice().sort().join()) { pk = k; break; } }
+        if (pk < 0) return false;
         api.push(clone());
-        var sol = L.sol[pick], set = {}; sol.forEach(function (c) { set[c] = 1; });
-        paths[pick] = sol.slice();
+        var sol = L.sol[pk], set = {}; sol.forEach(function (c) { set[c] = 1; });
+        paths[pk] = sol.slice();
         for (k = 0; k < K; k++) {
-          if (k === pick) continue;
+          if (k === pk) continue;
           var p = paths[k]; for (var i = 0; i < p.length; i++) if (set[p[i]]) { p.length = i; break; }
         }
         api.redraw(); check(); return true;
@@ -683,7 +848,7 @@
       serialize: function () { return { paths: clone() }; },
       stats: function () { var d = 0; for (var k = 0; k < K; k++) if (complete(k)) d++; return ' · Pairs <b>' + d + '/' + K + '</b> · Filled <b>' + Math.round(filledCount() / cells * 100) + '%</b>'; },
       debugSolve: function () { paths = L.sol.map(function (s) { return s.slice(); }); check(); api.redraw(); },
-      get won() { return won; }
+      get won() { return won; }, get busy() { return false; }
     };
   }
 
@@ -708,6 +873,71 @@
   }
   if (window.ResizeObserver) new ResizeObserver(resize).observe($('#board')); else window.addEventListener('resize', resize);
 
+  /* ================= CONFETTI ================= */
+  var FX = (function () {
+    var c = $('#fx'), g = c.getContext('2d'), parts = [], raf = 0;
+    var cols = ['#FF3B30', '#FF9500', '#FFCC00', '#34C759', '#00C7BE', '#007AFF', '#AF52DE', '#FF2D55'];
+    function size() { var d = Math.min(window.devicePixelRatio || 1, 2); c.width = innerWidth * d; c.height = innerHeight * d; g.setTransform(d, 0, 0, d, 0, 0); }
+    function tick() {
+      g.clearRect(0, 0, innerWidth, innerHeight);
+      parts = parts.filter(function (p) { return p.life > 0; });
+      parts.forEach(function (p) {
+        p.vy += 0.32; p.vx *= 0.985; p.vy *= 0.985; p.x += p.vx; p.y += p.vy; p.rot += p.vr; p.life--;
+        g.save(); g.globalAlpha = Math.min(1, p.life / 30); g.translate(p.x, p.y); g.rotate(p.rot); g.fillStyle = p.c;
+        if (p.s) { g.beginPath(); g.arc(0, 0, p.w / 2, 0, 7); g.fill(); } else g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        g.restore();
+      });
+      raf = parts.length ? requestAnimationFrame(tick) : 0;
+      if (!raf) g.clearRect(0, 0, innerWidth, innerHeight);
+    }
+    return {
+      burst: function () {
+        try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; } catch (e) {}
+        size();
+        [[0.12, 1], [0.88, -1]].forEach(function (src) {
+          for (var i = 0; i < 70; i++) {
+            var a = -Math.PI / 2 + src[1] * (0.25 + Math.random() * 0.55), sp = 9 + Math.random() * 11;
+            parts.push({ x: innerWidth * src[0], y: innerHeight * 0.78, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.4,
+              w: 6 + Math.random() * 6, h: 9 + Math.random() * 8, s: Math.random() < 0.25, c: pick(cols), life: 90 + Math.random() * 60 });
+          }
+        });
+        if (!raf) raf = requestAnimationFrame(tick);
+      }
+    };
+  })();
+
+  /* ================= TOAST & COACH ================= */
+  window.TTToast = function (m, i, ms) { toast(m, i, ms); };
+  var toastT = 0;
+  function toast(msg, icon, ms) {
+    var t = $('#toast'); $('#toast-tx').textContent = msg; $('#toast-ic').textContent = icon || '';
+    t.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('show'); }, ms || 2400);
+  }
+  var Coach = {
+    shown: {},
+    reset: function () { this.shown = {}; },
+    tips: {
+      slide: 'Solve the top row first, then the next one. Save the last two rows for the end.',
+      connect: 'Start with dots near the edges and corners — they have the fewest ways to go.',
+      roll: 'Work backwards from the goal ⛳ — which piece has to sit right next to it?',
+      loop: 'Corners and edges only fit one way. Lock those in first, then move inwards.'
+    },
+    say: function (key, msg, icon) { if (this.shown[key]) return; this.shown[key] = 1; toast(msg, icon, 5000); },
+    check: function (t) {
+      if (!Play.ctrl || Play.won || Play.mode === 'view') return;
+      var name = D().name, g = Store.g(Play.id), G = GAMES[Play.id].name, total = D().solved;
+      if (t === 60) this.say('t60', this.tips[Play.id], '💡');
+      else if (t === 150) this.say('t150', g.solvedN > 0
+        ? name + ', you\'ve already solved ' + g.solvedN + ' ' + G + ' level' + (g.solvedN === 1 ? '' : 's') + '. This one is next — you\'ve got this!'
+        : 'Every expert started at level one, ' + name + '. Keep going!', '💪');
+      else if (t === 270) {
+        var n = Bank.count(Play.id === 'slide' ? 'hints' : 'hints');
+        this.say('t270', n ? 'Stuck? A hint is ready (' + n + ' left). Even the best players use them.' : 'Take a breath and look again — the answer is often in the corners.', n ? '🧠' : '🌿');
+      } else if (t === 420) this.say('t420', 'That\'s real focus, ' + name + '. ' + (total ? total + ' puzzles solved so far — you don\'t give up easily. ' : '') + 'Try Undo a few steps and take a new route.', '🌟');
+    }
+  };
+
   /* ================= PLAY-TIME LIMITS ================= */
   var Limits = (function () {
     var REMIND = [{ at: 90 * 60, wait: 10 }, { at: 120 * 60, wait: 20 }, { at: 150 * 60, wait: 30 }];
@@ -730,10 +960,9 @@
     function showBreak(idx) {
       var r = REMIND[idx]; if (!r) return;
       s.pending = idx; persist(); modal = true;
-      $('#br-text').textContent = 'You\'ve been playing for ' + Math.round(r.at / 60) + ' minutes. Stand up, stretch, drink some water and rest your eyes.';
+      $('#br-text').textContent = 'You\'ve been playing for ' + Math.round(r.at / 60) + ' minutes, ' + (D().name || 'friend') + '. Stand up, stretch, drink some water and rest your eyes.';
       var btn = $('#br-continue'), end = Date.now() + r.wait * 1000;
-      btn.disabled = true;
-      $('#modal-break').hidden = false;
+      btn.disabled = true; $('#modal-break').hidden = false; blurAll();
       clearInterval(cdTimer);
       var upd = function () {
         var left = Math.ceil((end - Date.now()) / 1000);
@@ -743,18 +972,14 @@
       upd(); cdTimer = setInterval(upd, 250);
     }
     function closeBreak() { clearInterval(cdTimer); $('#modal-break').hidden = true; modal = false; s.pending = -1; persist(); }
-    function showLock() { modal = true; $('#modal-lock').hidden = false; }
+    function showLock() { modal = true; $('#modal-lock').hidden = false; blurAll(); }
     $('#br-continue').addEventListener('click', function () { if (!this.disabled) { closeBreak(); lastInput = Date.now(); } });
-    $('#br-rest').addEventListener('click', function () {
-      // the wait still applies next time a puzzle opens
-      clearInterval(cdTimer); $('#modal-break').hidden = true; modal = false; Play.exit();
-    });
+    $('#br-rest').addEventListener('click', function () { clearInterval(cdTimer); $('#modal-break').hidden = true; modal = false; Play.exit(); });
     $('#lk-ok').addEventListener('click', function () { $('#modal-lock').hidden = true; modal = false; Play.exit(); });
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) { s.hiddenAt = Date.now(); persist(); }
       else {
         if (s.hiddenAt && Date.now() - s.hiddenAt >= BREAK) {
-          // a real break (30+ min away) starts a fresh session
           s = fresh(); clearInterval(cdTimer); modal = false;
           $('#modal-lock').hidden = true; $('#modal-break').hidden = true; renderHome();
         }
@@ -763,18 +988,14 @@
     });
     window.addEventListener('pagehide', function () { s.hiddenAt = s.hiddenAt || Date.now(); persist(); });
     return {
-      counting: function () { return screen === 'game' && !document.hidden && !modal && !sheetOpen && (Date.now() - lastInput) < IDLE; },
+      counting: function () { return screen === 'game' && !document.hidden && !modal && !sheetOpen && !Pause.ad && (Date.now() - lastInput) < IDLE; },
       tick: function () {
         s.play++;
         if (s.play >= LOCK) { s.locked = true; persist(); showLock(); return; }
         if (s.stage < REMIND.length && s.play >= REMIND[s.stage].at) { var i = s.stage; s.stage++; showBreak(i); return; }
         if (s.play % 5 === 0) persist();
       },
-      onOpen: function () {
-        if (s.locked) { showLock(); return false; }
-        if (s.pending >= 0) showBreak(s.pending);
-        return true;
-      },
+      onOpen: function () { if (s.locked) { showLock(); return false; } if (s.pending >= 0) showBreak(s.pending); return true; },
       input: function () { lastInput = Date.now(); },
       get modal() { return modal; },
       get locked() { return s.locked; },
@@ -784,224 +1005,342 @@
     };
   })();
 
+  /* ================= RECORDS ================= */
+  function isDone(g, l) { return l < g.max && g.skipped.indexOf(l) < 0; }
+  function recordOf(g, l) { for (var i = g.done.length - 1; i >= 0; i--) if (g.done[i].l === l) return g.done[i]; return null; }
+  function better(a, b) {
+    if ((a.s || 0) !== (b.s || 0)) return (a.s || 0) > (b.s || 0);
+    if ((a.h || 0) !== (b.h || 0)) return (a.h || 0) < (b.h || 0);
+    if (a.m !== b.m) return a.m < b.m;
+    return a.t < b.t;
+  }
+  function today(off) { var d = new Date(Date.now() + (off || 0) * 864e5); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+
   /* ================= PLAY (game screen) ================= */
   var screen = 'home', sheetOpen = null;
   var Play = {
-    id: null, L: null, ctrl: null, level: 1, moves: 0, time: 0, hints: 0, won: false, stack: [], token: null, saveT: 0,
-    open: function (id, level) {
+    id: null, L: null, ctrl: null, level: 1, mode: 'play', moves: 0, time: 0, hints: 0, won: false, stack: [], token: null, saveT: 0, winT: 0, skipArm: 0,
+    open: function (id, level, mode) {
+      if (!D().name) { Name.ask(function () { Play.open(id, level, mode); }); return; }
       if (Limits.locked) { Limits.onOpen(); return; }
       var g = Store.g(id);
-      level = E.clampLevel(level || g.level); if (level > g.max) level = g.max;
+      level = E.clampLevel(level || g.level);
+      if (mode === 'challenge' && level <= g.max) mode = null;
+      if (mode !== 'challenge' && level > g.max) level = g.max;
+      if (!mode) mode = isDone(g, level) ? 'view' : 'play';
+      if (mode === 'view' && !isDone(g, level)) mode = 'play';
       var L;
       try { L = E.level(id, level); } catch (e) { toast('Could not open that level'); return; }
-      this.id = id; this.level = level; g.level = level; this.L = L; this.won = false; this.stack = [];
-      var saved = (g.save && g.save.level === level) ? g.save : null;
+      clearTimeout(this.winT); closeSheet(true); blurAll();
+      this.persistNow();
+      this.id = id; this.level = level; this.mode = mode; this.L = L; this.won = false; this.stack = []; this.skipArm = 0;
+      if (mode === 'play') g.level = level;
+      var sv = g.save, saved = null;
+      if (sv && sv.level === level && (sv.mode || 'play') === mode && mode !== 'view') saved = sv;
       this.moves = saved ? (saved.moves | 0) : 0; this.time = saved ? (saved.time | 0) : 0; this.hints = saved ? (saved.hints | 0) : 0;
       var token = {}; this.token = token;
-      var api = makeApi(token, id);
-      try { this.ctrl = CTRL[id](L, saved && saved.data, api); }
-      catch (e) { g.save = null; this.moves = this.time = this.hints = 0; this.ctrl = CTRL[id](L, null, api); }
-      Store.save();
-      $('#g-name').textContent = GAMES[id].name;
+      var api = makeApi(token, id), rec = recordOf(g, level), opt = { done: mode === 'view' };
+      var data = mode === 'view' ? (rec && rec.st) : (saved && saved.data);
+      try { this.ctrl = CTRL[id](L, data, api, opt); }
+      catch (e) { if (saved) g.save = null; this.moves = this.time = this.hints = 0; this.ctrl = CTRL[id](L, null, api, opt); }
+      this.won = mode === 'view';
+      Store.save(); Coach.reset();
+      $('#g-name').textContent = GAMES[id].name + (mode === 'challenge' ? ' · Challenge' : mode === 'replay' ? ' · Replay' : '');
       $('#g-level').textContent = 'Level ' + level;
-      document.documentElement.style.setProperty('--accent-game', GAMES[id].color);
-      buildTools(id);
+      buildTools();
       if (screen !== 'game') { showScreen('game'); try { history.pushState({ g: 1 }, ''); } catch (e) {} }
       resize(); this.stats();
+      if (Ads) Ads.screen('game');
       Limits.onOpen();
     },
     exit: function () {
       if (screen !== 'game') return;
-      this.persistNow(); this.ctrl = null; this.token = null;
+      this.persistNow(); this.ctrl = null; this.token = null; clearTimeout(this.winT);
       closeSheet(true); showScreen('home'); renderHome();
+      if (Ads) Ads.screen('home');
       if (history.state && history.state.g) { try { history.back(); } catch (e) {} }
     },
     persist: function () { var self = this; clearTimeout(this.saveT); this.saveT = setTimeout(function () { self.persistNow(); }, 400); },
     persistNow: function () {
       clearTimeout(this.saveT);
-      if (!this.ctrl || this.won) return;
+      if (!this.ctrl || this.won || this.mode === 'view' || !this.id) return;
       var g = Store.g(this.id);
-      try { g.save = { level: this.level, moves: this.moves, time: this.time, hints: this.hints, data: this.ctrl.serialize() }; } catch (e) { g.save = null; }
+      if (this.mode === 'challenge') return;
+      try { g.save = { level: this.level, mode: this.mode, moves: this.moves, time: this.time, hints: this.hints, data: this.ctrl.serialize() }; } catch (e) { g.save = null; }
       Store.save();
     },
     stats: function () {
       if (!this.ctrl) return;
-      $('#g-stats').innerHTML = 'Moves <b>' + this.moves + '</b> · <b>' + fmtTime(this.time) + '</b>' + this.ctrl.stats();
+      var el = $('#g-stats');
+      if (this.mode === 'view') {
+        var rec = recordOf(Store.g(this.id), this.level);
+        el.innerHTML = '<span class="done-tag">✓ Completed</span>' + (rec ? ' · Best <b>' + rec.m + '</b> move' + (rec.m === 1 ? '' : 's') + ' · <b>' + fmtTime(rec.t) + '</b>' + (rec.s != null && this.L.stars ? ' · <b>★ ' + rec.s + '/' + this.L.stars + '</b>' : '') : '');
+      } else el.innerHTML = 'Moves <b>' + this.moves + '</b> · <b>' + fmtTime(this.time) + '</b>' + this.ctrl.stats();
+      this.tools();
+    },
+    tools: function () {
       var u = $('#tools [data-act="undo"]'); if (u) u.disabled = !this.stack.length || this.won;
+      setBadge('hint', 'hints', this.id === 'slide' ? 'Hint' : 'Hint');
+      setBadge('peek', 'peeks', 'Peek');
+      var sk = $('#tools [data-act="skip"]');
+      if (sk) { var n = Store.g(this.id).skips; sk.querySelector('.badge').textContent = n; sk.querySelector('.badge').classList.toggle('zero', !n); sk.disabled = this.won; }
     },
     undo: function () {
-      if (!this.ctrl || this.won || !this.stack.length) return;
+      if (!this.ctrl || this.won || !this.stack.length || this.ctrl.busy) return;
       this.ctrl.restore(this.stack.pop()); Sfx.play('tap'); this.persist(); this.stats(); requestDraw();
     },
-    hint: function () {
-      if (!this.ctrl || this.won) return;
-      if (this.ctrl.hint()) { this.hints++; Sfx.play('hint'); this.persist(); this.stats(); requestDraw(); }
+    useBank: function (kind, fn) {
+      if (!this.ctrl || this.won || this.ctrl.busy) return;
+      if (!Bank.use(kind)) { Offer.show(kind); return; }
+      if (fn()) { this.hints++; D().stats.hints++; Sfx.play('hint'); this.persist(); this.stats(); requestDraw(); Store.save(); }
+      else Bank.refund(kind);
+      this.tools();
+    },
+    hint: function () { var c = this.ctrl; this.useBank('hints', function () { return c.hint(); }); },
+    peek: function () { var c = this.ctrl; this.useBank('peeks', function () { return c.peek(); }); },
+    skip: function () {
+      if (!this.ctrl || this.won || this.mode !== 'play') return;
+      var g = Store.g(this.id);
+      if (g.skips <= 0) { Offer.show('skips'); return; }
+      if (Date.now() - this.skipArm > 3500) { this.skipArm = Date.now(); toast('Tap Skip again to skip level ' + this.level, '⏭', 3200); return; }
+      this.skipArm = 0;
+      g.skips--; g.used++;
+      if (g.skipped.indexOf(this.level) < 0) g.skipped.push(this.level);
+      if (g.skipped.length > 300) g.skipped = g.skipped.slice(-300);
+      if (this.level >= g.max) g.max = Math.min(E.MAX_LEVEL, this.level + 1);
+      g.save = null; g.level = this.level + 1; this.won = true; Store.save();
+      var next = this.level + 1, id = this.id;
+      this.open(id, next);
+      toast('Skipped. You can come back to level ' + (next - 1) + ' any time.', '⏭', 3000);
     },
     restart: function () {
       if (!this.id) return;
-      Store.g(this.id).save = null; Store.save();
-      this.open(this.id, this.level); toast('Level restarted');
+      if (this.mode === 'view') { this.open(this.id, this.level, 'replay'); return; }
+      var g = Store.g(this.id); if (g.save && g.save.level === this.level) g.save = null; Store.save();
+      var lv = this.level, mode = this.mode;
+      this.open(this.id, lv, mode === 'play' ? null : mode);
+      var gn = Store.g(this.id).solvedN;
+      toast(pick(['Fresh start! Same puzzle, new idea — try a different first move.', 'New try, ' + D().name + '! ' + (gn ? 'You\'ve beaten ' + gn + ' of these already.' : 'You\'ll get it.'), 'Reset done. This one is just like the last levels — try it from another side.']), '✨', 3800);
     },
     solved: function (token, info) {
       if (token !== this.token || this.won) return;
-      this.won = true;
-      var g = Store.g(this.id), self = this;
-      g.save = null;
-      g.recent.push({ l: this.level, m: this.moves, t: this.time, h: this.hints, s: info.stars == null ? null : info.stars });
-      if (g.recent.length > 5) g.recent = g.recent.slice(-5);
-      if (this.level >= g.max) g.max = Math.min(E.MAX_LEVEL, this.level + 1);
-      g.level = Math.min(g.max, this.level + 1);
-      Store.data.solved++; Store.save();
+      this.won = true; clearTimeout(this.saveT);
+      var g = Store.g(this.id), self = this, mode = this.mode, lv = this.level, st = D().stats, out = { info: info, newBest: false, oldBest: null, earned: false, first: false };
+      if (mode !== 'challenge') {
+        var rec = { l: lv, m: this.moves, t: this.time, h: this.hints, s: info.stars == null ? null : info.stars, st: null };
+        try { rec.st = this.ctrl.serialize(); } catch (e) {}
+        var old = recordOf(g, lv);
+        if (!old) g.done.push(rec);
+        else {
+          g.done.splice(g.done.indexOf(old), 1);
+          if (better(rec, old)) { g.done.push(rec); out.newBest = true; } else { g.done.push(old); out.oldBest = old; }
+        }
+        if (g.done.length > CFG.keepRecords) g.done = g.done.slice(-CFG.keepRecords);
+        var first = lv >= g.max || g.skipped.indexOf(lv) >= 0;
+        if (first) {
+          out.first = true; g.solvedN++;
+          var si = g.skipped.indexOf(lv); if (si >= 0) g.skipped.splice(si, 1);
+          if (lv >= g.max) g.max = Math.min(E.MAX_LEVEL, lv + 1);
+          if (g.solvedN % CFG.skipEvery === 0) { g.skips++; g.earned++; out.earned = true; }
+          if (info.stars) st.stars += info.stars;
+          st.time += this.time;
+          var t = today();
+          if (st.last !== t) { st.streak = st.last === today(-1) ? st.streak + 1 : 1; st.days++; st.last = t; st.best = Math.max(st.best, st.streak); }
+        }
+        if (mode === 'play') g.level = Math.min(g.max, lv + 1);
+        if (g.save && g.save.level === lv) g.save = null;
+        D().solved = ORDER.reduce(function (a, k) { return a + Store.g(k).solvedN; }, 0);
+      }
+      Store.save();
       Sfx.play('win'); buzz([12, 50, 12]);
       this.stats(); requestDraw();
-      setTimeout(function () { if (self.token === token) showWin(info); }, info.delay || (this.id === 'slide' ? 950 : 600));
+      this.winT = setTimeout(function () { if (self.token === token && self.won) { showWin(out); FX.burst(); } }, info.delay || (this.id === 'slide' ? 950 : 600));
     }
   };
   function makeApi(token, id) {
     return {
       accent: GAMES[id].color,
       dpr: function () { return View.dpr; },
-      setting: function (k) { return Store.data.settings[k]; },
+      setting: function (k) { return D().settings[k]; },
       before: function () { if (Play.token !== token) return; Play.stack.push(Play.ctrl.snapshot()); if (Play.stack.length > 300) Play.stack.shift(); },
       push: function (snap) { if (Play.token !== token) return; Play.stack.push(snap); if (Play.stack.length > 300) Play.stack.shift(); },
-      after: function (count, sound) { if (Play.token !== token) return; Play.moves += count || 1; if (sound) Sfx.play(sound); buzz(6); Play.persist(); Play.stats(); requestDraw(); },
+      after: function (count, sound, auto) { if (Play.token !== token) return; if (!auto) Play.moves += count || 1; if (sound) Sfx.play(sound); if (!auto) buzz(6); Play.persist(); Play.stats(); requestDraw(); },
       solved: function (info) { Play.solved(token, info || {}); },
       redraw: function () { if (Play.token === token) { requestDraw(); Play.stats(); } },
       sfx: function (n) { Sfx.play(n); },
       toast: toast
     };
   }
-
-  function buildTools(id) {
-    var html = '<button class="tool" data-act="undo" aria-label="Undo">' + ICONS.undo + 'Undo</button>';
-    if (id === 'slide') {
-      html += '<button class="tool" data-act="hint" aria-label="Peek at the picture">' + ICONS.eye + 'Peek</button>';
-      html += '<button class="tool' + (Store.data.settings.numbers ? ' on' : '') + '" data-act="numbers" aria-label="Show numbers">' + ICONS.num + 'Numbers</button>';
-      html += '<button class="tool" data-act="photo" aria-label="Use your own photo">' + ICONS.photo + 'Photo</button>';
+  function setBadge(act, kind, label) {
+    var b = $('#tools [data-act="' + act + '"]'); if (!b) return;
+    var n = Bank.count(kind), badge = b.querySelector('.badge'), lbl = b.querySelector('.lbl');
+    badge.textContent = n; badge.classList.toggle('zero', !n);
+    lbl.textContent = n ? label : fmtWait(Bank.wait(kind));
+    b.disabled = Play.won;
+  }
+  function tool(act, icon, label, badge) {
+    return '<button class="tool" data-act="' + act + '" aria-label="' + label + '">' + icon + (badge ? '<span class="badge">0</span>' : '') + '<span class="lbl">' + label + '</span></button>';
+  }
+  function buildTools() {
+    var id = Play.id, html = '';
+    if (Play.mode === 'view') {
+      html = '<button class="tool wide" data-act="replay">' + ICONS.replay + '<span class="lbl">Replay</span></button>';
+      if (Play.level < Store.g(id).max) html += '<button class="tool wide" data-act="next">' + ICONS.next + '<span class="lbl">Next level</span></button>';
     } else {
-      html += '<button class="tool" data-act="hint" aria-label="Hint">' + ICONS.hint + 'Hint</button>';
+      html = tool('undo', ICONS.undo, 'Undo') + tool('hint', ICONS.hint, 'Hint', true);
+      if (id === 'slide') html += tool('peek', ICONS.eye, 'Peek', true);
+      if (Play.mode === 'play') html += tool('skip', ICONS.skip, 'Skip', true);
+      if (id === 'slide') html += tool('more', ICONS.more, 'More');
     }
     $('#tools').innerHTML = html;
   }
   $('#tools').addEventListener('click', function (e) {
-    var b = e.target.closest('.tool'); if (!b) return;
-    Limits.input(); Sfx.unlock();
+    var b = e.target.closest('.tool'); if (!b || b.disabled) return;
+    b.blur(); Limits.input(); Sfx.unlock();
     var a = b.getAttribute('data-act');
     if (a === 'undo') Play.undo();
     else if (a === 'hint') Play.hint();
-    else if (a === 'numbers') { Store.data.settings.numbers = !Store.data.settings.numbers; Store.save(); b.classList.toggle('on', Store.data.settings.numbers); $('#set-numbers').checked = Store.data.settings.numbers; requestDraw(); }
-    else if (a === 'photo') $('#photo-input').click();
+    else if (a === 'peek') Play.peek();
+    else if (a === 'skip') Play.skip();
+    else if (a === 'replay') Play.open(Play.id, Play.level, 'replay');
+    else if (a === 'next') Play.open(Play.id, Play.level + 1);
+    else if (a === 'more') { $('#more-numbers').checked = D().settings.numbers; openSheet('sheet-more'); }
   });
+  $('#more-numbers').addEventListener('change', function () { D().settings.numbers = this.checked; Store.save(); requestDraw(); });
+  $('#more-photo').addEventListener('click', function () { closeSheet(true); $('#photo-input').click(); });
   $('#photo-input').addEventListener('change', function () {
     var f = this.files && this.files[0]; this.value = '';
     if (!f || !Play.ctrl || !Play.ctrl.setPhoto || Play.won) return;
-    var url = URL.createObjectURL(f), img = new Image(), ctrl = Play.ctrl;
+    var url = URL.createObjectURL(f), img = new Image(), c0 = Play.ctrl;
     img.onload = function () {
       var size = 1024, c = document.createElement('canvas'); c.width = c.height = size;
       var s = Math.min(img.naturalWidth, img.naturalHeight);
       c.getContext('2d').drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, size, size);
       URL.revokeObjectURL(url);
-      if (Play.ctrl === ctrl) { ctrl.setPhoto(c); toast('Your photo is the puzzle now (not saved)'); }
+      if (Play.ctrl === c0) { c0.setPhoto(c); toast('Your photo is the puzzle now (not saved)', '📷'); }
     };
     img.onerror = function () { URL.revokeObjectURL(url); toast('That photo could not be opened'); };
     img.src = url;
   });
 
+  /* ================= OFFERS (ads build: watch a video for an instant hint / skip) ================= */
+  var Ads = (CFG.ads && CFG.ads.enabled && window.TTAds) ? window.TTAds : null;
+  var Offer = {
+    kind: null,
+    show: function (kind) {
+      var g = Play.id && Store.g(Play.id);
+      var msg = kind === 'skips'
+        ? 'You earn a skip every ' + CFG.skipEvery + ' levels you solve' + (g ? ' — ' + (CFG.skipEvery - g.solvedN % CFG.skipEvery) + ' to go.' : '.')
+        : 'Next free ' + (kind === 'peeks' ? 'peek' : 'hint') + ' in ' + fmtWait(Bank.wait(kind)) + '.';
+      if (!Ads || !Ads.canReward()) { toast(msg, kind === 'skips' ? '⏭' : '⏳', 3000); return; }
+      this.kind = kind;
+      $('#offer-ic').textContent = kind === 'skips' ? '⏭' : kind === 'peeks' ? '👀' : '💡';
+      $('#offer-title').textContent = kind === 'skips' ? 'No skips left' : kind === 'peeks' ? 'Out of peeks' : 'Out of hints';
+      $('#offer-text').textContent = msg + ' Or watch a short video to get one now.';
+      openSheet('sheet-offer');
+    }
+  };
+  $('#offer-watch').addEventListener('click', function () {
+    var kind = Offer.kind; closeSheet(true);
+    if (!Ads) return;
+    Ads.rewarded(kind).then(function (ok) {
+      if (!ok) { toast('The video wasn\'t finished, so nothing was added.', 'ℹ️', 3000); return; }
+      if (kind === 'skips') { var g = Store.g(Play.id); g.skips++; g.adSkips++; g.earned++; }
+      else Bank.add(kind);
+      Store.save(); Play.tools(); toast(kind === 'skips' ? '+1 skip' : kind === 'peeks' ? '+1 peek' : '+1 hint', '🎁');
+    });
+  });
+
   /* ================= INPUT ================= */
   var pid = null;
+  function blurAll() { try { var a = document.activeElement; if (a && a !== document.body && a.blur) a.blur(); } catch (e) {} }
   function pt(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
   cv.addEventListener('pointerdown', function (e) {
-    if (!Play.ctrl || Play.won || Limits.modal || pid !== null) return;
+    if (!Play.ctrl || Play.won || Limits.modal || Pause.ad || pid !== null || Play.ctrl.busy || sheetOpen) return;
     e.preventDefault(); pid = e.pointerId;
     try { cv.setPointerCapture(e.pointerId); } catch (x) {}
     Limits.input(); Sfx.unlock();
     var p = pt(e); Play.ctrl.down(p.x, p.y);
   });
-  cv.addEventListener('pointermove', function (e) {
-    if (e.pointerId !== pid || !Play.ctrl) return;
-    var p = pt(e); Play.ctrl.move(p.x, p.y);
-  });
-  function endPointer(e) {
-    if (e.pointerId !== pid) return; pid = null;
-    if (!Play.ctrl) return;
-    var p = pt(e); Play.ctrl.up(p.x, p.y);
-  }
+  cv.addEventListener('pointermove', function (e) { if (e.pointerId !== pid || !Play.ctrl) return; var p = pt(e); Play.ctrl.move(p.x, p.y); });
+  function endPointer(e) { if (e.pointerId !== pid) return; pid = null; if (!Play.ctrl) return; var p = pt(e); Play.ctrl.up(p.x, p.y); }
   cv.addEventListener('pointerup', endPointer);
   cv.addEventListener('pointercancel', endPointer);
   cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  function visible(el) { return !!(el && el.getClientRects && el.getClientRects().length); }
   document.addEventListener('keydown', function (e) {
     Limits.input();
+    var a = document.activeElement;
+    if (e.key === 'Enter' || e.key === ' ') {
+      if (a && a.tagName === 'INPUT' && a.type === 'text') return;           // typing your name
+      if (Limits.modal || !$('#modal-name').hidden) { if (a && !visible(a)) { e.preventDefault(); blurAll(); } return; }
+      if (sheetOpen === 'sheet-win' && e.key === 'Enter') { e.preventDefault(); $('#win-next').click(); return; }
+      if (a && a !== document.body && (!visible(a) || (sheetOpen && !a.closest('#' + sheetOpen)))) { e.preventDefault(); blurAll(); }
+      return;
+    }
     if (e.key === 'Escape') { if (sheetOpen && sheetOpen !== 'sheet-win') closeSheet(); else if (screen === 'game' && !sheetOpen) goBack(); return; }
-    if (screen !== 'game' || sheetOpen || Limits.modal || !Play.ctrl) return;
+    if (screen !== 'game' || sheetOpen || Limits.modal || !Play.ctrl || !$('#modal-name').hidden) return;
     if ((e.metaKey || e.ctrlKey) && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); Play.undo(); return; }
-    if (/^Arrow/.test(e.key)) { e.preventDefault(); Play.ctrl.key(e.key); }
+    if (/^Arrow/.test(e.key)) { e.preventDefault(); if (!Play.ctrl.busy && !Play.won) Play.ctrl.key(e.key); }
     else if (e.key === 'h' || e.key === 'H') Play.hint();
     else if (e.key === 'u' || e.key === 'U') Play.undo();
   });
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
 
   /* ================= SCREENS & SHEETS ================= */
-  function showScreen(name) {
-    screen = name;
-    $('#home').classList.toggle('active', name === 'home');
-    $('#game').classList.toggle('active', name === 'game');
-  }
-  function goBack() {
-    if (history.state && history.state.g) history.back(); else Play.exit();
-  }
-  window.addEventListener('popstate', function () {
-    if (sheetOpen) closeSheet(true);
-    if (screen === 'game') Play.exit();
-  });
-  var sheetTimer = 0;
+  function showScreen(name) { screen = name; $('#home').classList.toggle('active', name === 'home'); $('#game').classList.toggle('active', name === 'game'); }
+  function goBack() { if (history.state && history.state.g) history.back(); else Play.exit(); }
+  window.addEventListener('popstate', function () { if (sheetOpen) closeSheet(true); if (screen === 'game') Play.exit(); });
+  var sheetTimer = 0, showRaf = 0;
   function openSheet(id) {
     if (sheetOpen === id) return;
     if (sheetOpen) closeSheet(true);
-    clearTimeout(sheetTimer);
+    clearTimeout(sheetTimer); cancelAnimationFrame(showRaf); blurAll();
     sheetOpen = id;
     var el = document.getElementById(id), sc = $('#scrim');
     sc.hidden = false; el.hidden = false;
-    requestAnimationFrame(function () { requestAnimationFrame(function () { sc.classList.add('show'); el.classList.add('show'); }); });
+    showRaf = requestAnimationFrame(function () { showRaf = requestAnimationFrame(function () { if (sheetOpen === id) { sc.classList.add('show'); el.classList.add('show'); } }); });
   }
   function closeSheet(instant) {
     if (!sheetOpen) return;
     var el = document.getElementById(sheetOpen), sc = $('#scrim');
-    sheetOpen = null;
+    sheetOpen = null; cancelAnimationFrame(showRaf); blurAll();
     el.classList.remove('show'); sc.classList.remove('show');
     var hide = function () { if (!el.classList.contains('show')) el.hidden = true; if (!sheetOpen) sc.hidden = true; };
-    if (instant) hide(); else sheetTimer = setTimeout(hide, 280);
+    if (instant) hide(); else sheetTimer = setTimeout(hide, 300);
   }
   $('#scrim').addEventListener('click', function () { if (sheetOpen !== 'sheet-win') closeSheet(); });
   Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (b) { b.addEventListener('click', function () { closeSheet(); }); });
 
-  var toastT = 0;
-  function toast(msg) {
-    var t = $('#toast'); t.textContent = msg; t.classList.add('show');
-    clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('show'); }, 2200);
-  }
-
   /* ---- Home ---- */
+  function rankOf(n) {
+    var R = [[0, 'Newcomer'], [10, 'Tile Rookie'], [25, 'Puzzle Explorer'], [50, 'Pattern Seeker'], [100, 'Logic Pro'], [200, 'Mind Bender'], [350, 'Tile Master'], [500, 'Grandmaster'], [1000, 'Legend']];
+    var r = R[0], nx = null; for (var i = 0; i < R.length; i++) { if (n >= R[i][0]) r = R[i]; else { nx = R[i]; break; } }
+    return { title: r[1], next: nx };
+  }
   function renderHome() {
-    var html = '';
+    var html = '', d = D();
     ORDER.forEach(function (id) {
       var G = GAMES[id], g = Store.g(id);
       html += '<button class="card" data-game="' + id + '" aria-label="' + G.name + ', level ' + g.level + '">' +
         '<div class="art" style="background:' + G.color + '">' + ICONS[id] + '</div>' +
         '<div><h3>' + G.name + '</h3><p>' + G.desc + '</p></div>' +
-        '<div class="lvl" style="color:' + G.color + '">Level ' + g.level + '</div></button>';
+        '<div><div class="lvl" style="color:' + G.color + '">Level ' + g.level + '</div>' + (g.solvedN ? '<div class="meta">' + g.solvedN + ' solved' + (g.skips ? ' · ' + g.skips + ' skip' + (g.skips === 1 ? '' : 's') : '') + '</div>' : '') + '</div></button>';
     });
     $('#cards').innerHTML = html;
+    $('#hello').textContent = d.name ? 'Hi, ' + d.name : 'Tile Tile';
+    var rk = rankOf(d.solved);
+    $('#hello-sub').textContent = d.solved ? rk.title + ' · ' + d.solved + ' puzzle' + (d.solved === 1 ? '' : 's') + ' solved' : 'Four calm puzzles · Endless levels';
+    $('#card-sub').textContent = rk.next ? (rk.next[0] - d.solved) + ' more to “' + rk.next[1] + '” and a new card theme' : 'Every theme unlocked — share it!';
     var pill = $('#session-pill');
     if (Limits.locked) { pill.hidden = false; pill.textContent = 'Puzzles are paused. Close the app and come back later.'; }
     else if (Limits.played >= 60) { pill.hidden = false; pill.textContent = 'Played ' + Math.floor(Limits.played / 60) + ' min this session'; }
     else pill.hidden = true;
   }
-  $('#cards').addEventListener('click', function (e) {
-    var c = e.target.closest('.card'); if (!c) return;
-    Sfx.unlock(); Play.open(c.getAttribute('data-game'));
-  });
+  $('#cards').addEventListener('click', function (e) { var c = e.target.closest('.card'); if (!c) return; c.blur(); Sfx.unlock(); Play.open(c.getAttribute('data-game')); });
   $('#btn-back').addEventListener('click', goBack);
-  $('#btn-restart').addEventListener('click', function () { Play.restart(); });
+  $('#btn-restart').addEventListener('click', function () { this.blur(); Play.restart(); });
+  $('#btn-share').addEventListener('click', function () { this.blur(); shareLevel(); });
 
   /* ---- Levels ---- */
   var lvPage = 0, PER = 30;
@@ -1009,66 +1348,307 @@
     var g = Store.g(Play.id), startL = lvPage * PER + 1, html = '';
     for (var l = startL; l < startL + PER; l++) {
       if (l > E.MAX_LEVEL) break;
-      var cls = 'lv' + (l < g.max ? ' done' : '') + (l === Play.level ? ' cur' : '') + (l > 9999 ? ' long' : '');
-      html += '<button class="' + cls + '" data-l="' + l + '"' + (l > g.max ? ' disabled' : '') + '>' + l + '</button>';
+      var skipped = g.skipped.indexOf(l) >= 0, done = isDone(g, l), rec = done ? recordOf(g, l) : null, sub = '';
+      if (rec) sub = Play.id === 'roll' && rec.s != null ? '★' + rec.s + '/' + E.rollLevel(l).stars : rec.m + ' mv';
+      var cls = 'lv' + (done ? ' done' : '') + (skipped ? ' skipped' : '') + (l === Play.level ? ' cur' : '') + (l > 9999 ? ' long' : '');
+      html += '<button class="' + cls + '" data-l="' + l + '"' + (l > g.max ? ' disabled' : '') + '>' + l + (sub ? '<small>' + sub + '</small>' : '') + '</button>';
     }
     $('#lv-grid').innerHTML = html;
     $('#lv-range').textContent = startL + ' – ' + Math.min(E.MAX_LEVEL, startL + PER - 1);
     $('#lv-prev').disabled = lvPage === 0;
     $('#lv-next').disabled = (lvPage + 1) * PER + 1 > g.max;
   }
-  $('#btn-levels').addEventListener('click', function () {
-    if (!Play.id) return; lvPage = Math.floor((Play.level - 1) / PER); renderLevels(); openSheet('sheet-levels');
-  });
+  $('#btn-levels').addEventListener('click', function () { if (!Play.id) return; lvPage = Math.floor((Math.min(Play.level, Store.g(Play.id).max) - 1) / PER); renderLevels(); openSheet('sheet-levels'); });
   $('#lv-prev').addEventListener('click', function () { if (lvPage > 0) { lvPage--; renderLevels(); } });
   $('#lv-next').addEventListener('click', function () { lvPage++; renderLevels(); });
   $('#lv-grid').addEventListener('click', function (e) {
     var b = e.target.closest('.lv'); if (!b || b.disabled) return;
-    var l = +b.getAttribute('data-l'); Play.persistNow(); closeSheet(true); Play.open(Play.id, l);
+    var l = +b.getAttribute('data-l'); closeSheet(true); Play.open(Play.id, l);
   });
 
   /* ---- Win ---- */
-  function showWin(info) {
-    $('#win-title').textContent = 'Level ' + Play.level + ' solved';
-    $('#win-text').textContent = info.text || 'Nicely done.';
+  var WIN_TITLES = ['Brilliant!', 'Nailed it!', 'Smooth!', 'Superb!', 'Wonderful!', 'Genius move!', 'Beautiful!', 'Spot on!', 'Masterful!', 'Look at you go!'];
+  function showWin(out) {
+    var info = out.info, name = D().name, g = Store.g(Play.id);
+    var title = pick(WIN_TITLES);
+    if (Math.random() < 0.45 && name) title = title.replace(/!$/, ', ' + name + '!');
+    $('#win-title').textContent = title;
+    $('#win-text').textContent = 'Level ' + Play.level + ' · ' + (info.text || 'Solved.');
+    var chips = '';
+    if (out.newBest) chips += '<span class="chip best">★ New best!</span>';
+    if (out.oldBest) chips += '<span class="chip">Your best: ' + out.oldBest.m + ' moves · ' + fmtTime(out.oldBest.t) + '</span>';
+    if (out.earned) chips += '<span class="chip skip">+1 Skip earned</span>';
+    if (Play.mode === 'challenge') chips += '<span class="chip">Challenge complete 🏅</span>';
+    if (out.first && D().stats.streak > 1) chips += '<span class="chip">🔥 ' + D().stats.streak + '-day streak</span>';
+    $('#win-chips').innerHTML = chips;
     var st = '<div><b>' + Play.moves + '</b><span>Moves</span></div><div><b>' + fmtTime(Play.time) + '</b><span>Time</span></div>';
     if (info.of) st += '<div><b>' + '★'.repeat(info.stars) + '<span style="opacity:.3">' + '★'.repeat(info.of - info.stars) + '</span></b><span>Stars</span></div>';
     if (Play.hints) st += '<div><b>' + Play.hints + '</b><span>Hints</span></div>';
     $('#win-stats').innerHTML = st;
+    $('#win-next span').textContent = Play.mode === 'challenge' ? 'Back to my levels' : Play.mode === 'replay' && Play.level + 1 >= g.max ? 'Continue' : 'Next level';
     openSheet('sheet-win');
+    if (Ads) Ads.place('win', $('#ad-win'));
   }
-  $('#win-next').addEventListener('click', function () { closeSheet(true); Play.open(Play.id, Play.level + 1); });
-  $('#win-replay').addEventListener('click', function () { closeSheet(true); Play.open(Play.id, Play.level); });
-  $('#win-home').addEventListener('click', function () { closeSheet(true); goBack(); });
+  $('#win-next').addEventListener('click', function () {
+    if (sheetOpen !== 'sheet-win') return;
+    closeSheet(true);
+    var id = Play.id, g = Store.g(id), target = Play.mode === 'challenge' ? g.level : Math.min(g.max, Play.level + 1);
+    var go = function () { Play.open(id, target); };
+    if (Ads && Play.mode !== 'challenge') Ads.between(go); else go();
+  });
+  $('#win-replay').addEventListener('click', function () { if (sheetOpen !== 'sheet-win') return; closeSheet(true); Play.open(Play.id, Play.level, Play.mode === 'challenge' ? 'challenge' : 'replay'); });
+  $('#win-share').addEventListener('click', function () { shareLevel(true); });
+  $('#win-home').addEventListener('click', function () { if (sheetOpen !== 'sheet-win') return; closeSheet(true); goBack(); });
+
+  /* ================= SHARING ================= */
+  function levelLink(id, l) { return CFG.appUrl.replace(/[?#].*$/, '') + '?play=' + id + '-' + l; }
+  function shareText(title, text, url) {
+    var Sh = plugin('Share');
+    if (Sh && Sh.share) return Sh.share({ title: title, text: text, url: url, dialogTitle: title }).catch(function () {});
+    if (navigator.share) return navigator.share({ title: title, text: text, url: url }).catch(function () {});
+    var full = text + ' ' + url;
+    try { navigator.clipboard.writeText(full).then(function () { toast('Link copied — paste it anywhere', '🔗'); }, function () { toast(full); }); }
+    catch (e) { toast(full); }
+    return Promise.resolve();
+  }
+  function shareLevel(afterWin) {
+    if (!Play.id) return;
+    var G = GAMES[Play.id].name, rec = recordOf(Store.g(Play.id), Play.level), name = D().name;
+    var text = afterWin && rec
+      ? name + ' solved ' + G + ' level ' + Play.level + ' in ' + rec.m + ' moves 🧩 Can you beat that?'
+      : name + ' challenges you to ' + G + ' level ' + Play.level + ' on Tile Tile 🧩';
+    shareText('Tile Tile · ' + G + ' level ' + Play.level, text, levelLink(Play.id, Play.level));
+  }
+
+  /* ================= SCORE CARD ================= */
+  var THEMES = [
+    { id: 'paper', name: 'Paper', need: 0, bg: ['#FFFFFF', '#ECEEF4'], fg: '#1C1C1E', sub: '#6E6E73', panel: 'rgba(0,0,0,.045)', pat: 'dots', acc: '#007AFF' },
+    { id: 'mint', name: 'Mint', need: 10, bg: ['#E9FFF6', '#AEEFD5'], fg: '#063B2C', sub: '#2E6B58', panel: 'rgba(255,255,255,.6)', pat: 'tiles', acc: '#0E9F6E' },
+    { id: 'sunset', name: 'Sunset', need: 25, bg: ['#FFB36B', '#FF4F7B'], fg: '#FFFFFF', sub: 'rgba(255,255,255,.82)', panel: 'rgba(255,255,255,.17)', pat: 'waves', acc: '#FFFFFF' },
+    { id: 'ocean', name: 'Ocean', need: 50, bg: ['#0A84FF', '#22C3C9'], fg: '#FFFFFF', sub: 'rgba(255,255,255,.82)', panel: 'rgba(255,255,255,.15)', pat: 'loops', acc: '#FFFFFF' },
+    { id: 'grape', name: 'Grape', need: 80, bg: ['#6E4FF0', '#C96DD8'], fg: '#FFFFFF', sub: 'rgba(255,255,255,.82)', panel: 'rgba(255,255,255,.15)', pat: 'tiles', acc: '#FFFFFF' },
+    { id: 'midnight', name: 'Midnight', need: 120, bg: ['#0B0B14', '#232342'], fg: '#FFFFFF', sub: '#A6A6C2', panel: 'rgba(255,255,255,.07)', pat: 'stars', acc: '#8E8CFF' },
+    { id: 'aurora', name: 'Aurora', need: 200, bg: ['#06141B', '#11343F'], fg: '#FFFFFF', sub: '#9FD9D2', panel: 'rgba(255,255,255,.08)', pat: 'aurora', acc: '#5CF2C3' },
+    { id: 'gold', name: 'Gold', need: 350, bg: ['#161005', '#3A2B08'], fg: '#F8DA7A', sub: '#C9AE5E', panel: 'rgba(248,218,122,.09)', pat: 'grid', acc: '#F8DA7A' },
+    { id: 'holo', name: 'Holo', need: 500, bg: ['#FDE2FF', '#C9F1FF'], fg: '#1C1C1E', sub: '#5B5B66', panel: 'rgba(255,255,255,.5)', pat: 'holo', acc: '#7B61FF' },
+    { id: 'obsidian', name: 'Obsidian', need: 800, bg: ['#000000', '#151517'], fg: '#FFFFFF', sub: '#8E8E93', panel: 'rgba(255,255,255,.06)', pat: 'neon', acc: '#FF375F' }
+  ];
+  function themeById(id) { for (var i = 0; i < THEMES.length; i++) if (THEMES[i].id === id) return THEMES[i]; return THEMES[0]; }
+  function drawGlyph(g, id, x, y, s, color) {
+    g.save(); g.translate(x, y); g.scale(s / 24, s / 24); g.strokeStyle = color; g.fillStyle = color; g.lineWidth = 2.2; g.lineCap = 'round'; g.lineJoin = 'round';
+    if (id === 'slide') { [[3.5, 3.5], [13, 3.5], [3.5, 13]].forEach(function (p) { rr(g, p[0], p[1], 7.5, 7.5, 2); g.stroke(); }); }
+    else if (id === 'connect') { g.beginPath(); g.arc(6, 6, 2.6, 0, 7); g.stroke(); g.beginPath(); g.arc(18, 18, 2.6, 0, 7); g.stroke(); g.beginPath(); g.moveTo(8.6, 6); g.lineTo(14, 6); g.arcTo(18, 6, 18, 10, 4); g.lineTo(18, 15.4); g.stroke(); }
+    else if (id === 'roll') { g.beginPath(); g.arc(6.5, 6.5, 3, 0, 7); g.stroke(); g.beginPath(); g.moveTo(9.5, 6.5); g.lineTo(14, 6.5); g.arcTo(17.5, 6.5, 17.5, 10, 3.5); g.lineTo(17.5, 20); g.moveTo(14, 20); g.lineTo(21, 20); g.stroke(); }
+    else { g.beginPath(); g.ellipse(7.5, 12, 4.2, 3.8, 0, 0, 7); g.stroke(); g.beginPath(); g.ellipse(16.5, 12, 4.2, 3.8, 0, 0, 7); g.stroke(); }
+    g.restore();
+  }
+  function drawCard(cvs, th) {
+    var g = cvs.getContext('2d'), W = 1080, H = 1350, d = D(), i, r = E.makeRng(E.hashStr(d.name + th.id));
+    var F = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif';
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
+    var bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, th.bg[0]); bg.addColorStop(1, th.bg[1]);
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    // pattern
+    g.save();
+    if (th.pat === 'dots') { g.fillStyle = 'rgba(0,0,0,.05)'; for (var y = 30; y < H; y += 44) for (var x = 30; x < W; x += 44) { g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); } }
+    else if (th.pat === 'tiles' || th.pat === 'grid') { g.strokeStyle = th.pat === 'grid' ? 'rgba(248,218,122,.12)' : 'rgba(255,255,255,.35)'; g.lineWidth = 3; for (i = 0; i < 26; i++) { var s = 40 + r() * 90; rr(g, r() * W, r() * H, s, s, s * 0.24); g.stroke(); } }
+    else if (th.pat === 'waves') { g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 4; for (i = 0; i < 9; i++) { g.beginPath(); for (var xx = 0; xx <= W; xx += 20) g.lineTo(xx, 140 + i * 140 + Math.sin(xx / 120 + i) * 30); g.stroke(); } }
+    else if (th.pat === 'loops') { g.strokeStyle = 'rgba(255,255,255,.17)'; g.lineWidth = 8; for (i = 0; i < 14; i++) { var R0 = 40 + r() * 70, cx0 = r() * W, cy0 = r() * H; g.beginPath(); g.arc(cx0, cy0, R0, r() * 3, r() * 3 + Math.PI); g.stroke(); } }
+    else if (th.pat === 'stars') { for (i = 0; i < 140; i++) { g.fillStyle = 'rgba(255,255,255,' + (0.2 + r() * 0.6) + ')'; g.beginPath(); g.arc(r() * W, r() * H, r() * 2.6, 0, 7); g.fill(); } }
+    else if (th.pat === 'aurora') { [['#5CF2C3', 0.35], ['#4C7DFF', 0.28], ['#C86DD7', 0.22]].forEach(function (a, k) { var gr = g.createRadialGradient(W * (0.2 + k * 0.3), 220 + k * 90, 10, W * (0.2 + k * 0.3), 220 + k * 90, 520); gr.addColorStop(0, alpha(a[0], a[1])); gr.addColorStop(1, alpha(a[0], 0)); g.fillStyle = gr; g.fillRect(0, 0, W, H); }); }
+    else if (th.pat === 'holo') { var hg = g.createLinearGradient(0, H, W, 0); ['#FFC6F0', '#C6E3FF', '#D6FFE9', '#FFF4C2', '#E6CCFF'].forEach(function (c, k) { hg.addColorStop(k / 4, alpha(c, 0.55)); }); g.fillStyle = hg; g.fillRect(0, 0, W, H); }
+    else if (th.pat === 'neon') { ['#FF375F', '#0A84FF', '#30D158', '#FF9F0A'].forEach(function (c, k) { g.strokeStyle = alpha(c, 0.35); g.lineWidth = 3; g.shadowColor = c; g.shadowBlur = 18; rr(g, 22 + k * 11, 22 + k * 11, W - 44 - k * 22, H - 44 - k * 22, 56 - k * 6); g.stroke(); }); g.shadowBlur = 0; }
+    g.restore();
+    // header
+    var logoC = ['#FF9500', '#AF52DE', '#34C759', '#007AFF'];
+    logoC.forEach(function (c, k) { g.fillStyle = c; rr(g, 80 + (k % 2) * 38, 80 + ((k / 2) | 0) * 38, 32, 32, 9); g.fill(); });
+    g.fillStyle = th.fg; g.font = '700 34px ' + F; g.textBaseline = 'middle'; g.textAlign = 'left';
+    g.fillText('TILE TILE', 172, 118);
+    g.textAlign = 'right'; g.fillStyle = th.sub; g.font = '600 26px ' + F;
+    var dt = new Date(); g.fillText(['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][dt.getMonth()] + ' ' + dt.getFullYear(), W - 80, 104);
+    g.fillText('#' + E.hashStr(d.name + d.made).toString(36).slice(0, 6).toUpperCase(), W - 80, 138);
+    // name & rank
+    var rk = rankOf(d.solved);
+    g.textAlign = 'left'; g.fillStyle = th.sub; g.font = '600 28px ' + F; g.fillText('PLAYER', 80, 250);
+    var fs = 104; g.font = '800 ' + fs + 'px ' + F;
+    while (g.measureText(d.name).width > W - 160 && fs > 40) { fs -= 4; g.font = '800 ' + fs + 'px ' + F; }
+    g.fillStyle = th.fg; g.fillText(d.name, 80, 320);
+    g.font = '700 30px ' + F; var rt = '★ ' + rk.title, rw = g.measureText(rt).width + 48;
+    g.fillStyle = th.panel; rr(g, 80, 382, rw, 58, 29); g.fill(); g.fillStyle = th.acc; g.fillText(rt, 104, 412);
+    // big number
+    g.fillStyle = th.fg; g.font = '800 230px ' + F; g.textBaseline = 'alphabetic'; g.fillText(String(d.solved), 72, 690);
+    var nw = g.measureText(String(d.solved)).width;
+    g.font = '600 34px ' + F; g.fillStyle = th.sub; g.fillText('puzzles', 92 + nw, 630); g.fillText('solved', 92 + nw, 674);
+    // mini stats
+    var st = d.stats, mins = Math.round(st.time / 60);
+    var minis = [[st.best ? st.best + ' day' + (st.best === 1 ? '' : 's') : '—', 'best streak'], [st.stars + ' ★', 'stars'], [mins >= 60 ? Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm' : mins + 'm', 'thinking time']];
+    minis.forEach(function (m, k) {
+      var x0 = 80 + k * 312; g.fillStyle = th.panel; rr(g, x0, 728, 292, 118, 26); g.fill();
+      g.fillStyle = th.fg; g.font = '800 44px ' + F; g.textBaseline = 'middle'; g.fillText(m[0], x0 + 26, 772);
+      g.fillStyle = th.sub; g.font = '600 24px ' + F; g.fillText(m[1], x0 + 26, 818);
+    });
+    // games
+    ORDER.forEach(function (id, k) {
+      var gm = Store.g(id), x0 = 80 + (k % 2) * 468, y0 = 878 + ((k / 2) | 0) * 156;
+      g.fillStyle = th.panel; rr(g, x0, y0, 452, 140, 28); g.fill();
+      g.fillStyle = GAMES[id].color; rr(g, x0 + 22, y0 + 26, 88, 88, 24); g.fill();
+      drawGlyph(g, id, x0 + 36, y0 + 40, 60, '#FFFFFF');
+      g.fillStyle = th.fg; g.font = '700 36px ' + F; g.fillText(GAMES[id].name, x0 + 132, y0 + 52);
+      g.fillStyle = th.sub; g.font = '600 26px ' + F; g.fillText('Level ' + gm.max + ' · ' + gm.solvedN + ' solved', x0 + 132, y0 + 96);
+    });
+    // footer with QR
+    var qy = 1196;
+    g.fillStyle = '#FFFFFF'; rr(g, 80, qy - 12, 136, 136, 20); g.fill();
+    try {
+      var q = TTQR.make(CFG.downloadUrl), cell = 112 / q.size;
+      g.fillStyle = '#000000';
+      for (var yy = 0; yy < q.size; yy++) for (var x2 = 0; x2 < q.size; x2++) if (q.dark(x2, yy)) g.fillRect(92 + x2 * cell, qy + yy * cell, cell + 0.4, cell + 0.4);
+    } catch (e) {}
+    g.textBaseline = 'middle'; g.fillStyle = th.fg; g.font = '700 34px ' + F; g.fillText('Can you beat me?', 246, qy + 22);
+    g.fillStyle = th.sub; g.font = '600 25px ' + F; g.fillText('Scan to play Tile Tile — free, works offline', 246, qy + 66);
+    g.font = '500 22px ' + F; g.fillText(CFG.downloadUrl.replace(/^https?:\/\//, '').replace(/\/$/, ''), 246, qy + 102);
+  }
+  function renderCardSheet() {
+    var d = D(), cur = themeById(d.settings.card);
+    if (d.solved < cur.need) cur = THEMES[0];
+    drawCard($('#card-cv'), cur);
+    var html = '';
+    THEMES.forEach(function (t) {
+      var locked = d.solved < t.need;
+      html += '<button class="theme' + (t.id === cur.id ? ' on' : '') + (locked ? ' locked' : '') + '" data-t="' + t.id + '" style="background:linear-gradient(135deg,' + t.bg[0] + ',' + t.bg[1] + ')" aria-label="' + t.name + (locked ? ', unlocks at ' + t.need + ' puzzles' : '') + '"></button>';
+    });
+    $('#card-themes').innerHTML = html;
+    var nx = THEMES.filter(function (t) { return d.solved < t.need; })[0];
+    $('#card-next').textContent = nx ? 'Solve ' + (nx.need - d.solved) + ' more to unlock the ' + nx.name + ' theme.' : 'You unlocked every theme. Legend.';
+  }
+  $('#btn-card').addEventListener('click', function () { this.blur(); renderCardSheet(); openSheet('sheet-card'); });
+  $('#card-themes').addEventListener('click', function (e) {
+    var b = e.target.closest('.theme'); if (!b) return;
+    var t = themeById(b.getAttribute('data-t'));
+    if (D().solved < t.need) { toast('Solve ' + (t.need - D().solved) + ' more puzzles to unlock ' + t.name, '🔒'); return; }
+    D().settings.card = t.id; Store.save(); renderCardSheet();
+  });
+  function cardBlob(cb) {
+    var c = $('#card-cv'), done = false;
+    function fin(b) { if (done) return; done = true; cb(b, c); }
+    function fromUrl() {
+      try { var u = c.toDataURL('image/png'), bin = atob(u.split(',')[1]), a = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); fin(new Blob([a], { type: 'image/png' })); }
+      catch (e) { fin(null); }
+    }
+    if (c.toBlob) { c.toBlob(function (b) { if (b) fin(b); else fromUrl(); }, 'image/png'); setTimeout(fromUrl, 1500); } else fromUrl();
+  }
+  function shareCard(save) {
+    var text = D().name + ' has solved ' + D().solved + ' puzzles on Tile Tile 🧩 Can you beat that?';
+    var Sh = plugin('Share'), Fs = plugin('Filesystem');
+    if (Sh && Fs) {   // Android app: save the picture to the app's cache, then open the phone's share sheet
+      var b64 = $('#card-cv').toDataURL('image/png').split(',')[1];
+      Fs.writeFile({ path: 'TileTile-card.png', data: b64, directory: 'CACHE' }).then(function (r) {
+        return Sh.share({ title: 'My Tile Tile card', text: text, url: CFG.downloadUrl, files: [r.uri], dialogTitle: save ? 'Save your card' : 'Share your card' });
+      }).catch(function () { shareText('My Tile Tile card', text, CFG.downloadUrl); });
+      return;
+    }
+    cardBlob(function (blob, c) {
+      var file = null; try { file = blob && new File([blob], 'TileTile-card.png', { type: 'image/png' }); } catch (e) {}
+      var canFile = file && navigator.canShare && navigator.canShare({ files: [file] });
+      if (canFile && (!save || IOS)) { navigator.share({ files: [file], title: 'My Tile Tile card', text: text + ' ' + CFG.downloadUrl }).catch(function () {}); return; }
+      if (!save && !canFile) { shareText('My Tile Tile card', text, CFG.downloadUrl); return; }
+      var a = document.createElement('a'); a.download = 'TileTile-card.png';
+      a.href = blob ? URL.createObjectURL(blob) : c.toDataURL('image/png');
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { if (blob) URL.revokeObjectURL(a.href); }, 4000);
+      toast('Card saved — print it, frame it, share it', '🖼');
+    });
+  }
+  $('#card-share').addEventListener('click', function () { shareCard(false); });
+  $('#card-save').addEventListener('click', function () { shareCard(true); });
+
+  /* ================= NAME ================= */
+  var Name = {
+    cb: null,
+    clean: function (v) { return String(v || '').replace(/[<>\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20); },
+    ask: function (cb, edit) {
+      this.cb = cb || null;
+      var m = $('#modal-name'), inp = $('#name-input');
+      inp.value = edit ? D().name : '';
+      $('#nm-title').textContent = edit ? 'Change your name' : 'Welcome to Tile Tile';
+      $('#nm-text').textContent = edit ? 'This name appears on your card and in shared links.' : 'Four calm puzzles, endless levels. What should we call you?';
+      $('#name-cancel').hidden = !edit;
+      $('#name-go span').textContent = edit ? 'Save' : 'Let\'s play';
+      this.valid();
+      m.hidden = false;
+      setTimeout(function () { try { inp.focus(); } catch (e) {} }, 350);
+    },
+    valid: function () { var ok = this.clean($('#name-input').value).length >= 1; $('#name-go').disabled = !ok; return ok; }
+  };
+  $('#name-input').addEventListener('input', function () { Name.valid(); });
+  $('#name-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (!Name.valid()) return;
+    D().name = Name.clean($('#name-input').value); Store.save();
+    $('#modal-name').hidden = true; $('#name-input').blur();
+    renderHome(); if ($('#set-name')) $('#set-name').textContent = D().name;
+    var cb = Name.cb; Name.cb = null; if (cb) cb();
+  });
+  $('#name-cancel').addEventListener('click', function () { if (!D().name) return; $('#modal-name').hidden = true; Name.cb = null; });
 
   /* ---- Settings ---- */
   function renderSettings() {
-    var s = Store.data.settings;
+    var s = D().settings;
+    $('#set-name').textContent = D().name;
     $('#set-sound').checked = s.sound; $('#set-haptics').checked = s.haptics; $('#set-numbers').checked = s.numbers;
     Array.prototype.forEach.call(document.querySelectorAll('#set-theme button'), function (b) { b.classList.toggle('on', b.getAttribute('data-v') === s.theme); });
     $('#row-haptics').hidden = !canVibrate;
-    $('#set-solved').textContent = Store.data.solved;
-    var m = Math.floor(Limits.played / 60);
-    $('#session-note').textContent = 'This session: ' + m + ' min. A break reminder appears at 90, 120 and 150 minutes, and puzzles pause at 3 hours.' + (Store.persistent ? '' : ' Progress can\'t be saved in this browser mode.');
-    $('#btn-install').hidden = isStandalone();
-    $('#about').textContent = APP.name + ' ' + APP.version + ' · Free · No ads · No tracking · Works offline';
+    $('#set-solved').textContent = D().solved;
+    var m = Math.floor(Limits.played / 60), H = CFG.hints;
+    $('#session-note').textContent = 'This session: ' + m + ' min. A break reminder appears at 90, 120 and 150 minutes, and puzzles pause at 3 hours. Hints refill on their own: the first after ' + H.firstMinutes + ' min, then one every ' + H.nextMinutes + ' min, up to ' + H.max + '.' + (Store.persistent ? '' : ' Progress can\'t be saved in this browser mode.');
+    $('#btn-install').hidden = isStandalone() || NATIVE || ELECTRON;
+    $('#about').textContent = CFG.appName + ' ' + CFG.version + ' · Free · No tracking · Works offline';
     resetArm = false; $('#btn-reset span').textContent = 'Reset all progress';
   }
-  $('#btn-settings').addEventListener('click', function () { renderSettings(); openSheet('sheet-settings'); });
-  $('#set-sound').addEventListener('change', function () { Store.data.settings.sound = this.checked; Store.save(); if (this.checked) Sfx.play('tap'); });
-  $('#set-haptics').addEventListener('change', function () { Store.data.settings.haptics = this.checked; Store.save(); buzz(10); });
-  $('#set-numbers').addEventListener('change', function () { Store.data.settings.numbers = this.checked; Store.save(); requestDraw(); });
+  $('#btn-settings').addEventListener('click', function () { this.blur(); renderSettings(); openSheet('sheet-settings'); });
+  $('#btn-name').addEventListener('click', function () { closeSheet(true); Name.ask(null, true); });
+  $('#set-sound').addEventListener('change', function () { D().settings.sound = this.checked; Store.save(); if (this.checked) Sfx.play('tap'); });
+  $('#set-haptics').addEventListener('change', function () { D().settings.haptics = this.checked; Store.save(); buzz(10); });
+  $('#set-numbers').addEventListener('change', function () { D().settings.numbers = this.checked; Store.save(); requestDraw(); });
   $('#set-theme').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
-    Store.data.settings.theme = b.getAttribute('data-v'); Store.save(); applyTheme(); renderSettings();
+    D().settings.theme = b.getAttribute('data-v'); Store.save(); applyTheme(); renderSettings();
   });
-  $('#link-products').href = APP.products;
-  $('#link-feedback').href = APP.feedback;
+  $('#link-products').href = CFG.products;
+  $('#link-feedback').href = 'mailto:' + CFG.feedbackEmail + '?subject=' + encodeURIComponent('Tile Tile feedback');
   var resetArm = false, resetT = 0;
   $('#btn-reset').addEventListener('click', function () {
     var label = this.querySelector('span');
     if (!resetArm) { resetArm = true; label.textContent = 'Tap again to erase all progress'; clearTimeout(resetT); resetT = setTimeout(function () { resetArm = false; label.textContent = 'Reset all progress'; }, 3500); return; }
     resetArm = false; Store.reset(); renderSettings(); renderHome(); toast('Progress reset');
+  });
+  // export / import
+  $('#btn-export').addEventListener('click', function () {
+    var txt = Store.exportText(), name = 'TileTile-progress-' + today() + '.tiletile';
+    var Sh = plugin('Share'), Fs = plugin('Filesystem');
+    if (Sh && Fs) {
+      Fs.writeFile({ path: name, data: txt, directory: 'CACHE', encoding: 'utf8' }).then(function (r) { return Sh.share({ title: 'Tile Tile progress', files: [r.uri], dialogTitle: 'Save your progress' }); })
+        .catch(function () { shareText('Tile Tile progress', txt, ''); });
+      return;
+    }
+    var blob = new Blob([txt], { type: 'text/plain' }), file = null;
+    try { file = new File([blob], name, { type: 'text/plain' }); } catch (e) {}
+    if (IOS && file && navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: 'Tile Tile progress' }).catch(function () {}); return; }
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    toast('Progress saved as ' + name, '💾', 3200);
+  });
+  $('#btn-import').addEventListener('click', function () { $('#import-input').click(); });
+  $('#import-input').addEventListener('change', function () {
+    var f = this.files && this.files[0]; this.value = ''; if (!f) return;
+    if (f.size > 2000000) { toast('That file is too big to be a Tile Tile save'); return; }
+    var rd = new FileReader();
+    rd.onload = function () {
+      try { Store.importText(rd.result); applyTheme(); renderSettings(); renderHome(); toast('Progress imported. Welcome back, ' + D().name + '!', '✅', 3200); }
+      catch (e) { toast('That file isn\'t a Tile Tile save, or it was changed', '⚠️', 3500); }
+    };
+    rd.onerror = function () { toast('Could not read that file'); };
+    rd.readAsText(f);
   });
 
   /* ---- Install ---- */
@@ -1083,27 +1663,34 @@
 
   /* ================= TICKER ================= */
   setInterval(function () {
+    if (screen === 'game' && Play.ctrl && Play.mode !== 'view') Play.tools();
     if (!Limits.counting()) return;
     Limits.tick();
-    if (Play.ctrl && !Play.won) { Play.time++; Play.stats(); if (Play.time % 10 === 0) Play.persist(); }
+    if (Play.ctrl && !Play.won && Play.mode !== 'view') { Play.time++; Play.stats(); Coach.check(Play.time); if (Play.time % 10 === 0) Play.persist(); }
   }, 1000);
   document.addEventListener('visibilitychange', function () { if (document.hidden) Play.persistNow(); });
   window.addEventListener('pagehide', function () { Play.persistNow(); });
 
   /* ================= START ================= */
   applyTheme();
+  Bank.refresh('hints'); Bank.refresh('peeks'); Store.save();
   renderHome();
-  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !DEBUG) {
+  if (Ads) { try { Ads.init(CFG.ads, { pause: function (on) { Pause.ad = !!on; }, home: $('#ad-home') }); Ads.screen('home'); } catch (e) { Ads = null; } }
+  if (Store.tampered()) setTimeout(function () { toast('Your saved progress looked changed, so it was reset to keep things fair.', '⚠️', 4500); }, 800);
+  var deep = (location.search.match(/[?&]play=(slide|connect|roll|loop)-(\d{1,9})/) || []);
+  if (deep[1]) { try { history.replaceState(null, '', location.pathname); } catch (e) {} }
+  function startDeep() { if (deep[1]) { var id = deep[1], l = E.clampLevel(deep[2]); deep = []; Play.open(id, l, l > Store.g(id).max ? 'challenge' : null); } }
+  if (!D().name) Name.ask(startDeep); else startDeep();
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !DEBUG && !NATIVE && !ELECTRON) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
   }
   if (DEBUG) {
     window.TT = {
-      Store: Store, Play: Play, Limits: Limits, Engine: E,
+      Store: Store, Play: Play, Limits: Limits, Engine: E, Bank: Bank, CFG: CFG,
       solve: function () { if (Play.ctrl) Play.ctrl.debugSolve(); },
-      open: function (id, l) { var g = Store.g(id); if (l > g.max) g.max = l; Play.open(id, l); },
-      tap: function (x, y) { Play.ctrl.down(x, y); Play.ctrl.up(x, y); },
-      tick: function (n) { for (var i = 0; i < n; i++) if (Limits.counting()) { Limits.tick(); Play.time++; } Play.stats(); },
-      view: View
+      open: function (id, l, mode) { var g = Store.g(id); if (l > g.max) { g.max = l; g.solvedN = Math.max(g.solvedN, l - 1 - g.used); } Play.open(id, l, mode); },
+      tick: function (n) { for (var i = 0; i < n; i++) if (Limits.counting()) { Limits.tick(); Play.time++; Coach.check(Play.time); } Play.stats(); },
+      view: View, drawCard: drawCard, themes: THEMES
     };
   }
 })();

@@ -1,20 +1,43 @@
-# Tile Tile — calm puzzles, endless levels
+# Tile Tile 1.1 — four calm puzzles, endless levels
 
-Four games in one app: **Slide** (picture sliding puzzle), **Connect** (join same-colour dots and fill every dot),
-**Roll** (slide blocks to build a path for the ball) and **Loop** (turn tiles to close every loop).
+Slide · Connect · Roll · Loop. Offline, installable on every device, Apple-style, made for kids to grandparents.
 
-- Endless levels: each level is generated from its number, is always solvable, and never repeats.
-- Works offline, installs on iPhone, iPad, Android, Windows, Mac and Linux (PWA).
-- No ads, no tracking, no accounts, no internet needed after the first visit.
-- Saves only the current level and the last 5 results per game (about 2 KB in total).
-- Break reminders at 90, 120 and 150 minutes (10, 20, 30 second wait), puzzles pause at 3 hours.
-  Closing the app, or 30 minutes away, starts a fresh session.
+## 1. Put it online (GitHub Pages)
+1. Create a repo named **TileTile** (if you pick another name, change `appUrl` and `downloadUrl` in `config.js`).
+2. Upload **everything** in this folder, keeping the folders (`icons`, `download`, `build`, `scripts`, `desktop`, `.github`).
+   Folders starting with a dot: on github.com use **Add file → Upload files** and drag the whole `.github` folder.
+3. Repo → **Settings → Pages → Deploy from branch → main / (root) → Save**.
+4. After a minute:
+   - Game: `https://harshavarthanep.github.io/TileTile/`
+   - Download website (share this one): `https://harshavarthanep.github.io/TileTile/download/`
+   - Privacy page (Play Store needs it): `https://harshavarthanep.github.io/TileTile/privacy.html`
 
-## Put it on GitHub Pages
-1. Create a repo (for example `TileTile`) and upload every file and the `icons` folder, keeping the same layout.
-2. Settings → Pages → Deploy from branch → `main` / root → Save.
-3. Open `https://<your-username>.github.io/TileTile/`.
+## 2. Your settings — `config.js`
+Links, hint timing (5 hints; refill timing), skip rule (1 skip per N levels), how many finished levels keep their board (30).
+The download page has 3 settings at the bottom of `download/index.html` (`SITE`): repo, Google Play link, ads.
 
-## Changing something later
-Edit the file, then open `sw.js` and change `VERSION` (for example `tiletile-1.0.1`) so installed copies update.
-App name, products link and feedback email are at the top of `app.js` (`APP`).
+## 3. Your own messages and promotions (Relay Relay)
+`relay-notice.js` is the same file Tune Tune uses. In the Relay Relay control app → **Settings → Your apps**, add the app
+name **tiletile**. Messages and promotions you send there show as a pop-up when the game opens. Delete the
+`relay-notice.js` line at the bottom of `index.html` to turn them off.
+
+## 4. Apps for Android, Windows, Mac, Linux
+See **BUILD.md** — GitHub builds them for free (Actions → Build apps), same as Tune Tune.
+
+## 5. Updating later
+Change files → upload → open `sw.js` and bump `VERSION` (e.g. `tiletile-1.1.1`) so installed copies update.
+
+## What's new in 1.1
+- Fixed: pressing Enter on the "Solved" card left the card open while the next level loaded.
+- Fixed: a Roll piece that completed the path only lit up after the next move.
+- Finished levels open finished (last 30 per game keep their board) with **Replay**; your record only changes when you do better.
+- Records: moves, time, hints, and stars for Roll — shown in the level picker.
+- **Skip**: earn 1 skip per 5 solved levels (per game). Tap twice to skip; skipped levels are marked and can be played later.
+- **Hints & Peeks**: 5 each; refill on their own (first after 2 min, then every 3 min) — even while the app is closed. Changing the clock doesn't cheat it.
+  Hints make one real move: 2 tiles in Slide, 1 piece in Roll, 1 line in Connect, 1 tile in Loop (connected lines glow).
+- Name required at first start; greetings, encouragement and tips that use your name and progress.
+- Confetti + Apple-style spring animations on every solved level.
+- Share any level (friends open that exact puzzle as a challenge).
+- **Score card**: 10 themes unlocked as you solve more; QR code to the download page; share or save as PNG to print.
+- Export / Import progress; edited save files and edited browser data are detected.
+- Download website, privacy page, Android/desktop build kit.

@@ -190,7 +190,7 @@
       for (i = 0; i < cells; i++) grid[i].id = i;
 
       // Shuffle by walking the empty slot backwards: always solvable.
-      var b = blank, prev = -1;
+      var b = blank, prev = -1, walk = [blank];
       var step = function () {
         var opts = [], alt = [];
         for (var d = 0; d < 4; d++) {
@@ -201,7 +201,7 @@
         if (!opts.length) opts = alt;
         if (!opts.length) return false;
         var q2 = opts[Math.floor(r() * opts.length)];
-        var t = grid[q2]; grid[q2] = grid[b]; grid[b] = t; prev = b; b = q2;
+        var t = grid[q2]; grid[q2] = grid[b]; grid[b] = t; prev = b; b = q2; walk.push(b);
         return true;
       };
       var steps = level <= 5 ? 3 + level * 2 : Math.min(14 + level * 2, 40 + cells * 4);
@@ -209,7 +209,7 @@
       var guard = 0;
       while (rollTrace(grid, n).ok && guard++ < 300) if (!step()) break;
       if (rollTrace(grid, n).ok) continue; // could not scramble, try a new layout
-      return { game: 'roll', level: level, n: n, grid: grid, sol: sol, path: path, stars: nStars };
+      return { game: 'roll', level: level, n: n, grid: grid, sol: sol, path: path, stars: nStars, walk: walk };
     }
     throw new Error('roll generation failed ' + level);
   }
@@ -295,6 +295,133 @@
     return { game: 'connect', level: level, n: n, dots: dots, sol: sol };
   }
 
+
+  /* ---------------- HINT SOLVERS ---------------- */
+  // Moves the empty slot with a breadth-first search over (empty, tracked tiles) positions inside the
+  // free cells. Other tiles are interchangeable. Returns the cells to tap, in order (tap = that tile slides into the gap).
+  function bfsPlace(n, blankPos, tracked, goals, blocked) {
+    var cells = n * n, free = [], fi = new Int32Array(cells), i, k = tracked.length;
+    for (i = 0; i < cells; i++) { fi[i] = -1; if (!blocked[i]) { fi[i] = free.length; free.push(i); } }
+    var F = free.length; if (fi[blankPos] < 0) return null;
+    for (i = 0; i < k; i++) if (fi[tracked[i]] < 0 || fi[goals[i]] < 0) return null;
+    var size = Math.pow(F, k + 1); if (size > 3000000) return null;
+    var prev = new Int32Array(size).fill(-1), tap = new Int16Array(size);
+    function enc(b, ps) { var c = 0; for (var j = k - 1; j >= 0; j--) c = c * F + ps[j]; return c * F + b; }
+    var startPs = tracked.map(function (p) { return fi[p]; }), goalPs = goals.map(function (p) { return fi[p]; });
+    var s0 = enc(fi[blankPos], startPs);
+    var done = function (ps) { for (var j = 0; j < k; j++) if (ps[j] !== goalPs[j]) return false; return true; };
+    if (done(startPs)) return [];
+    prev[s0] = s0;
+    var queue = new Int32Array(size), qh = 0, qt = 0; queue[qt++] = s0;
+    var ps = new Array(k);
+    while (qh < qt) {
+      var s = queue[qh++], x = s, b = x % F; x = (x - b) / F;
+      for (var j = 0; j < k; j++) { ps[j] = x % F; x = (x - ps[j]) / F; }
+      var bp = free[b];
+      for (var d = 0; d < 4; d++) {
+        var q = nb(bp, d, n, n); if (q < 0 || fi[q] < 0) continue;
+        var qf = fi[q], np = ps.slice();
+        for (j = 0; j < k; j++) if (np[j] === qf) np[j] = b;
+        var ns = enc(qf, np);
+        if (prev[ns] !== -1) continue;
+        prev[ns] = s; tap[ns] = q;
+        if (done(np)) {
+          var out = [], c = ns;
+          while (c !== s0) { out.push(tap[c]); c = prev[c]; }
+          return out.reverse();
+        }
+        queue[qt++] = ns;
+      }
+    }
+    return null;
+  }
+  function slideGroups(n) {
+    var G = [], r, c;
+    for (r = 0; r < n - 2; r++) { for (c = 0; c < n - 2; c++) G.push([r * n + c]); G.push([r * n + n - 2, r * n + n - 1]); }
+    r = n - 2;
+    for (c = 0; c < n - 2; c++) G.push([r * n + c, (r + 1) * n + c]);
+    G.push([r * n + n - 2, r * n + n - 1, (r + 1) * n + n - 2]);
+    return G;
+  }
+  // Slide hint: the taps that put the next `count` tiles in place (in reading order, puzzle-solver style).
+  function slideHint(tiles, n, count) {
+    count = count || 2;
+    var t = tiles.slice(), cells = n * n, B = cells - 1, blocked = new Uint8Array(cells), moves = [], placed = 0;
+    var groups = slideGroups(n);
+    for (var g = 0; g < groups.length && placed < count; g++) {
+      var grp = groups[g], inPlace = grp.every(function (p) { return t[p] === p; });
+      if (!inPlace) {
+        var pos = grp.map(function (id) { return t.indexOf(id); });
+        var path = bfsPlace(n, t.indexOf(B), pos, grp, blocked);
+        if (!path) break;
+        for (var m = 0; m < path.length; m++) { var b = t.indexOf(B); t[b] = t[path[m]]; t[path[m]] = B; }
+        moves = moves.concat(path); placed += grp.length;
+      }
+      grp.forEach(function (p) { blocked[p] = 1; });
+    }
+    return moves;
+  }
+  // Roll hint: the taps that bring ONE correct piece into the next wrong cell of the solution path.
+  function rollPrefix(grid, L) {
+    var c = 0;
+    for (var i = 1; i < L.path.length - 1; i++) { var p = L.path[i]; if (grid[p].k === 'pipe' && grid[p].m === L.sol[p]) c++; else break; }
+    return c;
+  }
+  // log = the cells the player tapped since the level started (hints included), oldest first.
+  function rollHint(grid, n, L, log) {
+    var cells = n * n, path = L.path, prefix = new Uint8Array(cells), target = -1, i;
+    for (i = 1; i < path.length - 1; i++) {
+      var c = path[i];
+      if (grid[c].k === 'pipe' && grid[c].m === L.sol[c]) { prefix[c] = 1; continue; }
+      target = c; break;
+    }
+    if (target < 0) return { taps: [], cell: -1 };
+    var need = L.sol[target], blank = -1;
+    for (i = 0; i < cells; i++) if (grid[i].k === 'empty') blank = i;
+    function attempt(lockPrefix) {
+      var blocked = new Uint8Array(cells), best = null;
+      for (var j = 0; j < cells; j++) if (grid[j].fx || (lockPrefix && prefix[j])) blocked[j] = 1;
+      for (j = 0; j < cells; j++) {
+        var t = grid[j];
+        if (j === target || blocked[j] || t.k !== 'pipe' || t.m !== need) continue;
+        var p = bfsPlace(n, blank, [j], [target], blocked);
+        if (p && (!best || p.length < best.length)) best = p;
+      }
+      return best;
+    }
+    var taps = attempt(true);
+    if (taps) return { taps: taps, cell: target };
+    // The correct pieces wall off the one we need: retrace the player's moves and the level's shuffle
+    // (always leads to the solution) until one more piece of the path is right.
+    if (Array.isArray(log) && L.walk) {
+      var g = L.grid.slice(), e = L.walk[L.walk.length - 1], before = [];
+      for (i = 0; i < log.length; i++) {
+        var p = log[i]; if (!adjacent(e, p, n) || g[p].fx) { before = null; break; }
+        before.push(e); var tt = g[p]; g[p] = g[e]; g[e] = tt; e = p;
+      }
+      var same = !!before; if (same) for (i = 0; i < cells; i++) if (g[i].id !== grid[i].id) { same = false; break; }
+      if (same) {
+        var seq = before.reverse().concat(L.walk.slice(0, -1).reverse());
+        var cur = grid.slice(), seen = {}, states = [cur.map(function (t) { return t.id; }).join(',')], moves = [];
+        seen[states[0]] = 0; e = blank;
+        for (i = 0; i < seq.length; i++) {
+          var q = seq[i]; var t2 = cur[q]; cur[q] = cur[e]; cur[e] = t2; e = q;
+          var key = cur.map(function (t) { return t.id; }).join(',');
+          if (seen[key] != null) { var cut = seen[key]; for (var z = cut + 1; z < states.length; z++) delete seen[states[z]]; moves.length = cut; states.length = cut + 1; }
+          else { moves.push(q); states.push(key); seen[key] = moves.length; }
+        }
+        var start = rollPrefix(grid, L), sim = grid.slice(), out = [];
+        e = blank;
+        for (i = 0; i < moves.length; i++) {
+          var m = moves[i], t3 = sim[m]; sim[m] = sim[e]; sim[e] = t3; e = m; out.push(m);
+          if (rollPrefix(sim, L) > start || rollTrace(sim, n).ok) return { taps: out, cell: target };
+        }
+      }
+    }
+    taps = attempt(false);
+    return taps ? { taps: taps, cell: target } : null;
+  }
+
   function level(game, lv) {
     if (game === 'slide') return slideLevel(lv);
     if (game === 'roll') return rollLevel(lv);
@@ -309,6 +436,7 @@
     dirBetween: dirBetween, adjacent: adjacent,
     slideLevel: slideLevel, slideSolved: slideSolved, rollLevel: rollLevel, rollTrace: rollTrace,
     loopLevel: loopLevel, loopSolved: loopSolved, connectLevel: connectLevel, level: level,
+    slideHint: slideHint, rollHint: rollHint, bfsPlace: bfsPlace,
     PICS: PICS
   };
 });

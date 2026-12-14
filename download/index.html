@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tile Tile — Four calm puzzles. Endless levels. Free.</title>
+<meta name="description" content="Slide, Connect, Roll and Loop in one beautiful app. Endless levels that never repeat, works offline, made for kids to grandparents. Play free on any device.">
+<meta name="theme-color" content="#F5F5F7">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Tile Tile — Four calm puzzles. Endless levels.">
+<meta property="og:description" content="Slide, Connect, Roll and Loop. Works offline. Free on every device.">
+<meta property="og:image" content="media/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<link rel="manifest" href="../manifest.webmanifest">
+<style>
+  :root { --bg:#F5F5F7; --fg:#1D1D1F; --muted:#6E6E73; --card:#FFFFFF; --line:rgba(0,0,0,.08); --blue:#0071E3;
+    --o:#FF9500; --p:#AF52DE; --g:#34C759; --b:#007AFF; --r:28px; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#000; --fg:#F5F5F7; --muted:#A1A1A6; --card:#1C1C1E; --line:rgba(255,255,255,.12); --blue:#2997FF; } }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin:0; background:var(--bg); color:var(--fg); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif; -webkit-font-smoothing:antialiased; line-height:1.45; }
+  a { color: var(--blue); text-decoration: none; }
+  img { max-width: 100%; display: block; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 22px; }
+  nav { position: sticky; top: 0; z-index: 20; backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); background: color-mix(in srgb, var(--bg) 78%, transparent); border-bottom: 1px solid var(--line); }
+  nav .wrap { display: flex; align-items: center; gap: 22px; height: 54px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--fg); font-size: 17px; }
+  .logo { display: grid; grid-template-columns: 11px 11px; gap: 3px; }
+  .logo i { width: 11px; height: 11px; border-radius: 3.5px; display: block; }
+  nav .links { display: flex; gap: 20px; margin-left: auto; font-size: 14px; }
+  nav .links a { color: var(--fg); opacity: .8; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 46px; padding: 0 22px; border-radius: 99px; font-weight: 600; font-size: 16px; border: 0; cursor: pointer; }
+  .btn.pri { background: var(--blue); color: #fff; }
+  .btn.sec { background: var(--card); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line); }
+  .btn.sm { height: 34px; padding: 0 16px; font-size: 14px; }
+  section { padding: 96px 0; }
+  h1 { font-size: clamp(42px, 7.4vw, 84px); line-height: 1.02; letter-spacing: -.035em; margin: 0; font-weight: 800; }
+  h2 { font-size: clamp(32px, 5vw, 56px); line-height: 1.06; letter-spacing: -.03em; margin: 0 0 14px; font-weight: 800; }
+  h3 { font-size: 22px; margin: 0 0 6px; letter-spacing: -.01em; }
+  .lead { font-size: clamp(18px, 2.2vw, 23px); color: var(--muted); max-width: 680px; }
+  .grad { background: linear-gradient(90deg, var(--o), var(--p) 40%, var(--b) 75%, var(--g)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero { padding-top: 70px; text-align: center; overflow: hidden; }
+  .hero .lead { margin: 22px auto 30px; }
+  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .pills { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 22px; }
+  .pill { font-size: 13px; padding: 6px 12px; border-radius: 99px; background: var(--card); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+  .phones { display: flex; justify-content: center; align-items: flex-end; gap: 22px; margin-top: 64px; perspective: 1200px; }
+  .phone { width: 250px; border-radius: 42px; padding: 10px; background: #111; box-shadow: 0 30px 80px rgba(0,0,0,.25); flex: none; }
+  .phone img { border-radius: 33px; width: 100%; aspect-ratio: 390/844; object-fit: cover; background: #222; }
+  .phone.side { width: 210px; opacity: .95; }
+  .phone.l { transform: rotateY(14deg) translateY(30px); } .phone.r { transform: rotateY(-14deg) translateY(30px); }
+  @media (max-width: 760px) { .phone.side { display: none; } nav .links { display: none; } section { padding: 70px 0; } }
+  .grid { display: grid; gap: 18px; }
+  .g2 { grid-template-columns: repeat(2, 1fr); } .g3 { grid-template-columns: repeat(3, 1fr); } .g4 { grid-template-columns: repeat(4, 1fr); }
+  @media (max-width: 900px) { .g3, .g4 { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 600px) { .g2, .g3, .g4 { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border-radius: var(--r); padding: 26px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  .game { overflow: hidden; padding: 0; display: flex; flex-direction: column; }
+  .game .shot { aspect-ratio: 4/3; overflow: hidden; position: relative; }
+  .game .shot img { width: 100%; height: 100%; object-fit: cover; object-position: center 42%; }
+  .game .txt { padding: 22px 24px 26px; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 8px; }
+  .muted { color: var(--muted); }
+  .ic { width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; color: #fff; margin-bottom: 14px; font-size: 22px; }
+  .center { text-align: center; } .center .lead { margin-left: auto; margin-right: auto; }
+  .split { display: grid; grid-template-columns: 1.1fr .9fr; gap: 50px; align-items: center; }
+  @media (max-width: 860px) { .split { grid-template-columns: 1fr; } }
+  .checks { list-style: none; padding: 0; margin: 22px 0 0; }
+  .checks li { padding: 10px 0 10px 34px; position: relative; border-bottom: 1px solid var(--line); font-size: 17px; }
+  .checks li::before { content: "✓"; position: absolute; left: 4px; top: 9px; color: var(--g); font-weight: 800; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: var(--r); overflow: hidden; font-size: 16px; }
+  th, td { padding: 16px 18px; text-align: left; border-bottom: 1px solid var(--line); }
+  th { font-size: 14px; color: var(--muted); font-weight: 600; }
+  td.y { color: var(--g); font-weight: 700; } td.n { color: #FF3B30; font-weight: 700; }
+  .dl .os { display: flex; flex-direction: column; gap: 10px; min-height: 190px; position: relative; transition: transform .2s; }
+  .dl .os:hover { transform: translateY(-3px); }
+  .dl .os.me { box-shadow: 0 0 0 2px var(--blue); }
+  .dl .os .me-tag { position: absolute; top: 16px; right: 16px; font-size: 11px; font-weight: 700; color: #fff; background: var(--blue); padding: 3px 9px; border-radius: 99px; display: none; }
+  .dl .os.me .me-tag { display: block; }
+  .dl .os .btn { margin-top: auto; align-self: flex-start; }
+  .dl .os small { color: var(--muted); font-size: 13px; }
+  .dl .os.soon .btn { background: var(--line); color: var(--muted); pointer-events: none; }
+  details { background: var(--card); border-radius: 18px; padding: 18px 22px; margin-bottom: 10px; }
+  summary { font-weight: 600; font-size: 17px; cursor: pointer; list-style: none; display: flex; justify-content: space-between; }
+  summary::after { content: "+"; color: var(--muted); font-size: 22px; line-height: 1; }
+  details[open] summary::after { content: "–"; }
+  details p { color: var(--muted); margin: 10px 0 0; }
+  .final { text-align: center; background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--b) 10%, transparent)); }
+  footer { padding: 40px 0 60px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); }
+  footer .wrap { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+  .reveal { opacity: 0; transform: translateY(24px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.9,.25,1); }
+  .reveal.in { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; transition: none; } html { scroll-behavior: auto; } }
+  .tiles-anim { display: inline-grid; grid-template-columns: repeat(2, 26px); gap: 6px; vertical-align: middle; margin-right: 6px; }
+  .tiles-anim i { width: 26px; height: 26px; border-radius: 8px; display: block; animation: bob 3s ease-in-out infinite; }
+  .tiles-anim i:nth-child(2) { animation-delay: .2s; } .tiles-anim i:nth-child(3) { animation-delay: .4s; } .tiles-anim i:nth-child(4) { animation-delay: .6s; }
+  @keyframes bob { 50% { transform: translateY(-6px) rotate(6deg); } }
+  .stat-row { display: flex; gap: 36px; justify-content: center; flex-wrap: wrap; margin-top: 40px; }
+  .stat-row b { display: block; font-size: 40px; letter-spacing: -.02em; }
+  .stat-row span { color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="brand" href="#top"><span class="logo"><i style="background:var(--o)"></i><i style="background:var(--p)"></i><i style="background:var(--g)"></i><i style="background:var(--b)"></i></span>Tile Tile</a>
+  <div class="links"><a href="#games">Games</a><a href="#features">Features</a><a href="#families">Families</a><a href="#faq">FAQ</a></div>
+  <a class="btn pri sm" href="#download" style="margin-left:auto">Download</a>
+</div></nav>
+
+<main id="top">
+<section class="hero">
+  <div class="wrap">
+    <p class="pill" style="display:inline-block;margin:0 0 22px"><span class="tiles-anim"><i style="background:var(--o)"></i><i style="background:var(--p)"></i><i style="background:var(--g)"></i><i style="background:var(--b)"></i></span> Slide · Connect · Roll · Loop</p>
+    <h1>Four calm puzzles.<br><span class="grad">Endless levels.</span></h1>
+    <p class="lead">Rebuild pictures, join the dots, roll the ball home and close every loop — in one beautiful app that works offline on every device. Free.</p>
+    <div class="cta">
+      <a class="btn pri" id="play-now" href="../">▶ Play now — free</a>
+      <a class="btn sec" href="#download">Get the app</a>
+    </div>
+    <div class="pills"><span class="pill">Works offline</span><span class="pill">No sign-up</span><span class="pill noads-only">No tracking</span><span class="pill">Kids to grandparents</span><span class="pill noads-only">No ads</span></div>
+    <div class="phones reveal">
+      <div class="phone side l"><img src="media/shot-connect.jpg" alt="Connect game" loading="lazy"></div>
+      <div class="phone"><img src="media/shot-home.jpg" alt="Tile Tile home screen"></div>
+      <div class="phone side r"><img src="media/shot-roll.jpg" alt="Roll game" loading="lazy"></div>
+    </div>
+  </div>
+</section>
+
+<section id="games">
+  <div class="wrap">
+    <div class="center reveal"><h2>Four games. One app.</h2><p class="lead">Each one starts gentle and grows with you. Every level is made fresh — it never repeats and never runs out.</p></div>
+    <div class="grid g2" style="margin-top:44px">
+      <div class="card game reveal"><div class="shot"><img src="media/shot-slide.jpg" alt="Slide" loading="lazy"></div><div class="txt"><span class="tag" style="color:var(--o)">Slide</span><h3>Rebuild the picture</h3><p class="muted">Slide the tiles until the animal, plant or treat is whole again. From 3×3 to 6×6 — or use your own photo.</p></div></div>
+      <div class="card game reveal"><div class="shot"><img src="media/shot-connect.jpg" alt="Connect" loading="lazy"></div><div class="txt"><span class="tag" style="color:var(--p)">Connect</span><h3>Join dots, fill every space</h3><p class="muted">Draw a line between matching colours. Lines can't cross, and every dot must be filled.</p></div></div>
+      <div class="card game reveal"><div class="shot"><img src="media/shot-roll.jpg" alt="Roll" loading="lazy"></div><div class="txt"><span class="tag" style="color:var(--g)">Roll</span><h3>Build a path for the ball</h3><p class="muted">Slide the blocks to make a road from the ball to the goal — and roll over every star on the way.</p></div></div>
+      <div class="card game reveal"><div class="shot"><img src="media/shot-loop.jpg" alt="Loop" loading="lazy"></div><div class="txt"><span class="tag" style="color:var(--b)">Loop</span><h3>Turn tiles to close loops</h3><p class="muted">Tap to rotate each piece until every line meets another. Pure, relaxing flow.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <div class="center reveal"><h2>Everything you'd expect.<br>Nothing that nags you.</h2></div>
+    <div class="grid g4" style="margin-top:44px">
+      <div class="card reveal"><div class="ic" style="background:var(--o)">∞</div><h3>Endless levels</h3><p class="muted">Every level is built from its number. Always solvable, never repeated.</p></div>
+      <div class="card reveal"><div class="ic" style="background:var(--p)">💡</div><h3>Smart hints</h3><p class="muted">A hint makes one real move for you — it never just solves the whole thing.</p></div>
+      <div class="card reveal"><div class="ic" style="background:var(--g)">★</div><h3>Beat your best</h3><p class="muted">Replay any finished level. Your record only changes when you do better.</p></div>
+      <div class="card reveal"><div class="ic" style="background:var(--b)">🪪</div><h3>Your score card</h3><p class="muted">A gorgeous card with your stats. Unlock new themes as you play. Share or print it.</p></div>
+      <div class="card reveal"><div class="ic" style="background:#FF2D55">↗</div><h3>Challenge friends</h3><p class="muted">Share any level. Your friend opens the exact same puzzle.</p></div>
+      <div class="card reveal"><div class="ic" style="background:#5856D6">✈︎</div><h3>Works offline</h3><p class="muted">On a plane, in the metro, anywhere. Nothing to load.</p></div>
+      <div class="card reveal"><div class="ic" style="background:#00C7BE">◐</div><h3>Light & dark</h3><p class="muted">A clean, calm design that follows your phone's appearance.</p></div>
+      <div class="card reveal"><div class="ic" style="background:#A2845E">⇄</div><h3>Take it with you</h3><p class="muted">Export your progress and bring it to a new phone in seconds.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="families">
+  <div class="wrap split">
+    <div class="reveal">
+      <span class="tag" style="color:var(--g)">For families</span>
+      <h2>Play smart.<br>Then take a break.</h2>
+      <p class="lead">Tile Tile is made for free time — not for all your time.</p>
+      <ul class="checks">
+        <li>A friendly break reminder after 90 minutes of play</li>
+        <li>Puzzles pause after 3 hours, so eyes and minds can rest</li>
+        <li>Play time only counts while a puzzle is open</li>
+        <li>No accounts and no chat<span class="noads-only"> — and no personal data collected</span></li>
+        <li>Gentle words of encouragement when a level gets tough</li>
+      </ul>
+    </div>
+    <div class="phone reveal" style="margin:0 auto"><img src="media/shot-card.jpg" alt="Score card"></div>
+  </div>
+</section>
+
+<section id="compare">
+  <div class="wrap">
+    <div class="center reveal"><h2>An honest side-by-side.</h2></div>
+    <div class="reveal" style="margin-top:36px;overflow-x:auto">
+      <table>
+        <tr><th></th><th>Tile Tile</th><th>Typical puzzle apps</th></tr>
+        <tr><td>Four game types in one app</td><td class="y">Yes</td><td class="n">One each</td></tr>
+        <tr><td>Endless, never-repeating levels</td><td class="y">Yes</td><td>Sometimes</td></tr>
+        <tr><td>Works fully offline</td><td class="y">Yes</td><td>Sometimes</td></tr>
+        <tr><td>Nagging notifications</td><td class="y">Never</td><td class="n">Often</td></tr>
+        <tr class="noads-only"><td>Tracks you or sells data</td><td class="y">No</td><td class="n">Often</td></tr>
+        <tr><td>Healthy play-time limits</td><td class="y">Built in</td><td class="n">Rare</td></tr>
+        <tr class="noads-only"><td>Ads</td><td class="y">None</td><td class="n">Lots</td></tr>
+        <tr><td>Price</td><td class="y">Free</td><td>Free with catches</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="download" class="dl">
+  <div class="wrap">
+    <div class="center reveal"><h2>Get Tile Tile. It's free.</h2><p class="lead">Pick your device. Your progress can move between them with Export and Import.</p></div>
+    <div class="grid g3" style="margin-top:40px">
+      <div class="card os reveal" data-os="web"><span class="me-tag">Your device</span><h3>🌐 Play in your browser</h3><small>Any phone, tablet or computer. Nothing to install.</small><a class="btn pri" id="dl-web" href="../">Play now</a></div>
+      <div class="card os reveal" data-os="android"><span class="me-tag">Your device</span><h3>🤖 Android</h3><small>Phones & tablets. Allow "Install unknown apps" once.</small><a class="btn pri" id="dl-apk" href="#">Download APK</a></div>
+      <div class="card os reveal soon" data-os="play" id="os-play"><span class="me-tag">Your device</span><h3>▶ Google Play</h3><small id="play-note">Coming soon.</small><a class="btn pri" id="dl-play" href="#">Coming soon</a></div>
+      <div class="card os reveal" data-os="ios"><span class="me-tag">Your device</span><h3>📱 iPhone & iPad</h3><small>Open this page in Safari → Share <b>⬆︎</b> → <b>Add to Home Screen</b>. It works offline like an app.</small><a class="btn pri" href="../">Open in Safari</a></div>
+      <div class="card os reveal" data-os="windows"><span class="me-tag">Your device</span><h3>🪟 Windows</h3><small>Windows 10 & 11 (Intel, AMD and ARM). SmartScreen may ask: More info → Run anyway.</small><a class="btn pri" id="dl-win" href="#">Download</a></div>
+      <div class="card os reveal" data-os="mac"><span class="me-tag">Your device</span><h3>💻 Mac</h3><small>Apple silicon & Intel. First open: System Settings → Privacy & Security → Open Anyway.</small><a class="btn pri" id="dl-mac" href="#">Download</a></div>
+      <div class="card os reveal" data-os="linux"><span class="me-tag">Your device</span><h3>🐧 Linux</h3><small>AppImage for any distro · <a id="dl-deb" href="#">.deb</a> for Ubuntu & Debian.</small><a class="btn pri" id="dl-linux" href="#">Download AppImage</a></div>
+      <div class="card os reveal" data-os="chromebook"><span class="me-tag">Your device</span><h3>⌨️ Chromebook</h3><small>Open the game in Chrome → install icon in the address bar.</small><a class="btn pri" href="../">Open the game</a></div>
+      <div class="card os reveal" data-os="all"><h3>📦 All downloads</h3><small>Every file for every device, on one page.</small><a class="btn sec" id="dl-all" href="#">See all</a></div>
+    </div>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap" style="max-width:800px">
+    <div class="center reveal"><h2>Questions, answered.</h2></div>
+    <div style="margin-top:36px">
+      <details class="reveal"><summary>Is it really free?</summary><p>Yes. Every game and every level is free to play.<span class="noads-only"> There are no ads and nothing to buy.</span><span class="ads-only"> A small banner on the home screen and optional short videos (only if you choose to watch one for an instant hint) keep it free.</span></p></details>
+      <details class="reveal"><summary>Do levels ever run out?</summary><p>No. Each level is generated from its number, so there are endless levels — and every one is different and always solvable.</p></details>
+      <details class="reveal"><summary>Is it safe for kids?</summary><p>Yes. There are no accounts and no chat<span class="noads-only">, and no personal data is collected</span>. Break reminders appear after 90 minutes and puzzles pause after 3 hours.</p></details>
+      <details class="reveal"><summary>How do hints work?</summary><p>You get 5 free hints. Each one makes a real move for you — two tiles in Slide, one piece in Roll, one line in Connect, one tile in Loop. Used hints come back on their own over time, even when the app is closed.</p></details>
+      <details class="reveal"><summary>Can I move my progress to a new phone?</summary><p>Yes. Settings → Export progress on the old device, then Import progress on the new one.</p></details>
+      <details class="reveal"><summary>Does it need internet?</summary><p>Only the first time you open it. After that, everything works offline.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="final">
+  <div class="wrap reveal">
+    <h2>Your next puzzle is one tap away.</h2>
+    <div class="cta" style="margin-top:26px"><a class="btn pri" href="../">▶ Play now — free</a><a class="btn sec" href="#download">Download</a></div>
+  </div>
+</section>
+</main>
+
+<footer><div class="wrap">
+  <span>© <span id="yr"></span> H24 Creationz · Tile Tile</span>
+  <span><a id="more-products" href="https://harshavarthanep.github.io/products/">More apps by H24 Creationz</a> · <a href="../privacy.html">Privacy</a> · <a href="mailto:h24creationz@gmail.com">Contact</a></span>
+</div></footer>
+
+<script>
+/* ===== Settings for this page ===== */
+var SITE = {
+  repo: 'harshavarthanep/TileTile',   // GitHub repo that holds the Releases (apps)
+  playStore: '',                       // paste your Google Play link here once it's live
+  ads: false                           // true for the ads version (changes a few words on the page)
+};
+(function () {
+  var rel = 'https://github.com/' + SITE.repo + '/releases/latest', dl = rel + '/download/';
+  function set(id, href) { var a = document.getElementById(id); if (a) a.href = href; }
+  set('dl-apk', dl + 'TileTile-Android.apk');
+  set('dl-win', dl + 'TileTile-Windows-Setup-x64.exe');
+  set('dl-mac', dl + 'TileTile-Mac.dmg');
+  set('dl-linux', dl + 'TileTile-Linux-x86_64.AppImage');
+  set('dl-deb', dl + 'TileTile-Linux-amd64.deb');
+  set('dl-all', rel);
+  if (SITE.playStore) {
+    var p = document.getElementById('os-play'); p.classList.remove('soon');
+    set('dl-play', SITE.playStore); document.getElementById('dl-play').textContent = 'Get it on Google Play';
+    document.getElementById('play-note').textContent = 'Automatic updates from the Play Store.';
+  }
+  document.querySelectorAll(SITE.ads ? '.noads-only' : '.ads-only').forEach(function (e) { e.style.display = 'none'; });
+  // highlight the visitor's device
+  var ua = navigator.userAgent, os = 'web';
+  if (/android/i.test(ua)) os = SITE.playStore ? 'play' : 'android';
+  else if (/iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) os = 'ios';
+  else if (/CrOS/.test(ua)) os = 'chromebook';
+  else if (/Win/.test(navigator.platform || ua)) os = 'windows';
+  else if (/Mac/.test(navigator.platform || ua)) os = 'mac';
+  else if (/Linux/.test(navigator.platform || ua)) os = 'linux';
+  var me = document.querySelector('.os[data-os="' + os + '"]'); if (me) me.classList.add('me');
+  if (/arm|aarch64/i.test(ua) && os === 'windows') set('dl-win', dl + 'TileTile-Windows-Setup-arm64.exe');
+  document.getElementById('yr').textContent = new Date().getFullYear();
+  // gentle reveal on scroll
+  var els = document.querySelectorAll('.reveal');
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }); }, { rootMargin: '0px 0px -8% 0px' });
+    els.forEach(function (e) { io.observe(e); });
+  } else els.forEach(function (e) { e.classList.add('in'); });
+})();
+</script>
+</body>
+</html>

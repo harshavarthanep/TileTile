@@ -1,0 +1,49 @@
+// Prepares the generated Android project: app icons, splash screens, vibration, and AdMob (ads version only).
+// Run after `npx cap add android` (the GitHub workflow does this for you).
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const RES = 'android/app/src/main/res';
+const MANIFEST = 'android/app/src/main/AndroidManifest.xml';
+if (!fs.existsSync(MANIFEST)) { console.error('Run `npx cap add android` first.'); process.exit(1); }
+
+let m = fs.readFileSync(MANIFEST, 'utf8');
+for (const p of ['android.permission.VIBRATE']) // tap feedback (never asks — Android allows it at install)
+  if (!m.includes(`"${p}"`)) m = m.replace('</manifest>', `    <uses-permission android:name="${p}" />\n</manifest>`);
+
+// Ads version: AdMob needs its app ID in the manifest, or the app closes at start.
+let cfg = {};
+try { const box = { window: {} }; vm.runInNewContext(fs.readFileSync('config.js', 'utf8'), box); cfg = box.window.TT_CONFIG || {}; } catch (e) { }
+const hasAdmob = fs.existsSync('node_modules/@capacitor-community/admob');
+if (hasAdmob) {
+  const TEST_APP = 'ca-app-pub-3940256099942544~3347511713';
+  let id = (cfg.ads && cfg.ads.admob && cfg.ads.admob.appId) || '';
+  if (!/^ca-app-pub-\d+~\d+$/.test(id)) { console.warn('::warning::No AdMob app ID in config.js (ads.admob.appId) — using Google\'s TEST app ID. Real ads need your own ID.'); id = TEST_APP; }
+  if (!m.includes('com.google.android.gms.ads.APPLICATION_ID'))
+    m = m.replace('</application>', `    <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${id}" />\n    </application>`);
+  console.log('AdMob app ID added: ' + id);
+}
+fs.writeFileSync(MANIFEST, m);
+
+function copyDir(src, dst) {
+  for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+    const s = path.join(src, e.name), d = path.join(dst, e.name);
+    if (e.isDirectory()) { fs.mkdirSync(d, { recursive: true }); copyDir(s, d); } else fs.copyFileSync(s, d);
+  }
+}
+copyDir('build/android-res', RES);
+const bg = path.join(RES, 'values/ic_launcher_background.xml');
+fs.writeFileSync(bg, '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#FFFFFF</color>\n</resources>\n');
+// release builds: Android's lint check must never stop the build
+const GRADLE = 'android/app/build.gradle';
+if (fs.existsSync(GRADLE)) {
+  let g = fs.readFileSync(GRADLE, 'utf8');
+  if (!g.includes('checkReleaseBuilds')) { g = g.replace(/android\s*\{/, 'android {\n    lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }'); fs.writeFileSync(GRADLE, g); }
+}
+// Google Play: target Android 16 (API 36) or newer — Capacitor 9 already does; never go lower.
+const VARS = 'android/variables.gradle';
+if (fs.existsSync(VARS)) {
+  let v = fs.readFileSync(VARS, 'utf8');
+  v = v.replace(/targetSdkVersion\s*=\s*(\d+)/, (a, n) => +n < 36 ? 'targetSdkVersion = 36' : a);
+  v = v.replace(/compileSdkVersion\s*=\s*(\d+)/, (a, n) => +n < 36 ? 'compileSdkVersion = 36' : a);
+  fs.writeFileSync(VARS, v);
+}
+console.log('Android project prepared: icons, splash screens, vibration' + (hasAdmob ? ', AdMob' : '') + '.');
