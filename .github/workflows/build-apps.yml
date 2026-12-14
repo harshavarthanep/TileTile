@@ -10,7 +10,7 @@
 #   TileTile-Linux-x86_64.AppImage          Linux (any distro, Intel & AMD)
 #   TileTile-Linux-arm64.AppImage           Linux on ARM
 #   TileTile-Linux-amd64.deb / -arm64.deb   Ubuntu, Debian, Mint, Pop!_OS
-#   TileTile-Linux-x64.tar.gz               Portable Linux folder
+#   TileTile-Linux-x64.tar.gz               Portable Linux fold
 name: Build apps
 on:
   workflow_dispatch:
