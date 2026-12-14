@@ -28,7 +28,7 @@ jobs:
       - name: Check the files the Android app needs
         run: |
           missing=0
-          for f in package.json capacitor.config.json build/android-res scripts/android-setup.js index.html app.js engine.js config.js; do
+          for f in package.json capacitor.config.json build/android-res scripts/android-setup.js index.html app.js engine.js sounds.js config.js; do
             if [ ! -e "$f" ]; then echo "::error::Missing '$f' in the repo — upload it again (see BUILD.md)."; missing=1; fi
           done
           exit $missing
@@ -45,6 +45,8 @@ jobs:
       - run: npm run android:prepare
       - run: npx cap add android
       - run: npm run android:setup
+        env:
+          VERSION_CODE: ${{ github.run_number }}
       - run: npx cap sync android
       # Your private signing key lives in GitHub Secrets (never in the repo). See BUILD.md → "Android signing key".
       # Until the secrets are added, a test APK is built so the workflow never breaks (no Play Store file then).
