@@ -422,6 +422,20 @@
     return taps ? { taps: taps, cell: target } : null;
   }
 
+  // Full solutions (used when a level is skipped: the game shows how it's solved)
+  function slideSolve(tiles, n) { return slideHint(tiles, n, n * n); }
+  function rollSolve(grid, n, L, log) {
+    var g = grid.slice(), lg = (log || []).slice(), taps = [], k = 0;
+    while (!rollTrace(g, n).ok && k++ < 80) {
+      var h = rollHint(g, n, L, lg); if (!h || !h.taps.length) break;
+      for (var i = 0; i < h.taps.length; i++) {
+        var p = h.taps[i], e = -1;
+        for (var j = 0; j < g.length; j++) if (g[j].k === 'empty') { e = j; break; }
+        var t = g[e]; g[e] = g[p]; g[p] = t; lg.push(p); taps.push(p);
+      }
+    }
+    return rollTrace(g, n).ok ? taps : null;
+  }
   function level(game, lv) {
     if (game === 'slide') return slideLevel(lv);
     if (game === 'roll') return rollLevel(lv);
@@ -436,7 +450,7 @@
     dirBetween: dirBetween, adjacent: adjacent,
     slideLevel: slideLevel, slideSolved: slideSolved, rollLevel: rollLevel, rollTrace: rollTrace,
     loopLevel: loopLevel, loopSolved: loopSolved, connectLevel: connectLevel, level: level,
-    slideHint: slideHint, rollHint: rollHint, bfsPlace: bfsPlace,
+    slideHint: slideHint, rollHint: rollHint, bfsPlace: bfsPlace, slideSolve: slideSolve, rollSolve: rollSolve,
     PICS: PICS
   };
 });

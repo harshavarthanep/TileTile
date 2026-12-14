@@ -23,25 +23,31 @@ Keep the `.jks` file and password safe. **If you lose them you can never update 
 Without the secrets the workflow still runs, but only makes a test APK (no Play Store file).
 
 ## 3. Run the build
-Repo → **Actions → Build apps → Run workflow** (15–25 min). Files appear under **Releases**:
+Repo → **Actions → Build apps → Run workflow** (15–25 min). Each run gets a higher Android version code automatically
+(Google Play refuses an upload with the same code twice). Files appear under **Releases**:
 `TileTile-Android.apk`, `TileTile-Android.aab` (Google Play), Windows, Mac and Linux files.
 The download website links to `releases/latest`, so it always offers the newest build.
 
 ## 4. Google Play
 - Android apps use Capacitor 9, which targets Android 16 (API 36+) as Google Play now requires.
-- Play Console → Create app → upload `TileTile-Android.aab` to a testing track first.
-  New personal developer accounts may have to run a closed test before going to Production — Play Console tells you.
-- Store listing: screenshots are in `download/media/` (or take fresh ones), icon `icons/icon-512.png`.
-- Privacy policy URL: `https://harshavarthanep.github.io/TileTile/privacy.html`
-- **Data safety**: no-ads version → "No data collected". Ads version → declare what AdMob collects
-  (device or other IDs, approximate location from IP, app interactions; used for advertising) — see ADS-SETUP.md.
-- **Target audience**: if you include children under 13, Google's Families rules apply. For the ads version set
-  `childDirected: true` in `config.js` before building.
-- After it's live, paste the Play link into `download/index.html` → `SITE.playStore`.
+- Everything for the listing — texts, data safety, content rating, target audience, release steps — is in
+  **STORE-LISTING.md**, and the images are in **TileTile-Store-Assets.zip**.
+- Inside the Play app, the score-card QR code and shared links open your Play Store page (`storeUrl` in `config.js`).
+
+## 5. iPhone / iPad (App Store) — needs a Mac with Xcode and a paid Apple developer account
+1. On the Mac: install Node.js and Xcode, download this repo, open Terminal in it.
+2. `npm install` → `npm run ios:prepare` → `npm run ios:open` (Xcode opens).
+3. Xcode → **App** target → *Signing & Capabilities* → pick your Team. *General* → Display Name `Tile Tile`,
+   Version `1.2.0`, Build `1` (raise it for every upload).
+4. *Assets → AppIcon* → drop in `app-store-icon-1024.png` from TileTile-Store-Assets.zip.
+5. **Product → Archive → Distribute App → App Store Connect → Upload.**
+6. In App Store Connect, fill the listing from **STORE-LISTING.md** and add the screenshots from TileTile-Store-Assets.zip.
+7. After approval, put the link in `config.js → appStoreUrl` (and `download/index.html → SITE.appStore`).
+Use the **no-ads** version for the App Store (simplest privacy label, no tracking prompt).
 
 ## Good to know
 - **Android:** first APK install asks to allow "Install unknown apps" once.
 - **Mac:** not signed with a paid Apple certificate: open → Done → System Settings → Privacy & Security → **Open Anyway**.
 - **Windows:** SmartScreen may say "unrecognised app" → More info → Run anyway.
-- **iPhone/iPad:** Safari → Share → Add to Home Screen (works offline). An App Store app needs a paid Apple developer account and a Mac.
+- **iPhone/iPad:** Safari → Share → Add to Home Screen (works offline), or the App Store app (section 5).
 - Every app uses the same `index.html`/`app.js` as the website — update the website, run the build again.

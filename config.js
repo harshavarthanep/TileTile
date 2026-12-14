@@ -6,13 +6,20 @@ window.TT_CONFIG = {
   // The download page (used in the QR code on score cards).
   downloadUrl: 'https://harshavarthanep.github.io/TileTile/download/',
   products: 'https://harshavarthanep.github.io/products/',
+  // Store links. The Play Store / App Store apps use these (not the website) for the score-card QR code and shared links.
+  storeUrl: 'https://play.google.com/store/apps/details?id=com.h24creationz.tiletile',
+  appStoreUrl: '',   // paste your App Store link once the iPhone app is live
   feedbackEmail: 'h24creationz@gmail.com',
 
-  // Free hints and Slide peeks: up to 5 each. When used, the first comes back after 2 minutes, then one every 3 minutes.
-  hints: { max: 5, firstMinutes: 2, nextMinutes: 3 },
-  peeks: { max: 5, firstMinutes: 2, nextMinutes: 3 },
+  // Free hints and Slide peeks: up to 5 each. They start coming back only when all 5 are used:
+  // the first after 4 minutes, then one every 6 minutes until you have 5 again.
+  hints: { max: 5, firstMinutes: 4, nextMinutes: 6 },
+  peeks: { max: 5, firstMinutes: 4, nextMinutes: 6 },
   // One skip is earned for every 5 levels solved (counted separately for each game).
   skipEvery: 5,
+  // A badge every 25 levels per game, when the levels have at least 92% of all stars (e.g. 69 of 75).
+  badgeEvery: 25,
+  badgeStars: 0.92,
   // How many finished levels per game keep their final board and best record.
   keepRecords: 30,
 

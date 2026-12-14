@@ -22,6 +22,10 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<!-- opening animation -->
+<div id="splash" aria-hidden="true"><div class="sp-half top"></div><div class="sp-half bot"></div>
+  <div class="sp-in"><div class="sp-logo"><i style="--d:0;background:#FF9500"></i><i style="--d:1;background:#AF52DE"></i><i style="--d:2;background:#34C759"></i><i style="--d:3;background:#007AFF"></i><span class="sp-ring"></span><span class="sp-ring r2"></span></div>
+  <b class="sp-word"><span style="--i:0">T</span><span style="--i:1">i</span><span style="--i:2">l</span><span style="--i:3">e</span><span style="--i:4">&nbsp;</span><span style="--i:5">T</span><span style="--i:6">i</span><span style="--i:7">l</span><span style="--i:8">e</span></b></div></div>
 <div id="app">
 
   <!-- HOME -->
@@ -31,14 +35,24 @@
         <h1 id="hello">Tile Tile</h1>
         <p class="sub" id="hello-sub">Four calm puzzles · Endless levels</p>
       </div>
+      <div class="bar-r">
+      <button class="icon-btn" id="btn-safe" aria-label="Turn on Safe Play"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></button>
+      <button class="icon-btn amb-btn" aria-label="Nature sounds"><svg viewBox="0 0 24 24"><path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14Z"/><path d="M5 19l7-7"/></svg></button>
       <button class="icon-btn" id="btn-settings" aria-label="Settings">
         <svg viewBox="0 0 24 24"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.6 7.6 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 2.6-1.5l2.4 1 2-3.4-2-1.6Z"/></svg>
       </button>
+      </div>
     </header>
+    <button class="badge-tip" id="badge-tip" hidden><span class="bt-ic">🏅</span><span id="badge-tip-tx"></span><span class="chev-r">›</span></button>
     <div class="cards" id="cards"></div>
     <button class="score-row" id="btn-card" aria-label="Your score card">
       <span class="score-ic"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M7.5 15.5l2.5-3 2 2 4-5"/></svg></span>
       <span class="score-tx"><b>Your score card</b><span id="card-sub">Share it, print it, show it off</span></span>
+      <span class="chev-r">›</span>
+    </button>
+    <button class="score-row" id="btn-badges" aria-label="Your badges">
+      <span class="score-ic medal-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="14" r="6"/><path d="M8.5 9 6 3h4l2 4 2-4h4l-2.5 6"/></svg></span>
+      <span class="score-tx"><b>Badges</b><span id="badges-sub">A badge for every 25 levels</span></span>
       <span class="chev-r">›</span>
     </button>
     <div class="session-pill" id="session-pill" hidden></div>
@@ -57,6 +71,7 @@
         <strong><span id="g-level">Level 1</span> <svg viewBox="0 0 24 24" class="chev"><path d="M7 10l5 5 5-5"/></svg></strong>
       </button>
       <div class="bar-r">
+        <button class="icon-btn amb-btn" aria-label="Nature sounds"><svg viewBox="0 0 24 24"><path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14Z"/><path d="M5 19l7-7"/></svg></button>
         <button class="icon-btn" id="btn-share" aria-label="Share this level">
           <svg viewBox="0 0 24 24"><path d="M12 15V3.5M7.5 8L12 3.5 16.5 8"/><path d="M8 11H6.5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2H16"/></svg>
         </button>
@@ -72,6 +87,7 @@
 </div>
 
 <canvas id="fx" aria-hidden="true"></canvas>
+<div id="glass" hidden aria-hidden="true"><div class="pane p1"></div><div class="pane p2"></div><div class="seal"><span class="lk"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></span></div><div class="sheen"></div></div>
 <div class="scrim" id="scrim" hidden></div>
 
 <!-- SETTINGS -->
@@ -79,13 +95,24 @@
   <div class="grab"></div>
   <div class="sheet-head"><h2 id="set-title">Settings</h2><button class="text-btn" data-close>Done</button></div>
   <div class="sheet-body">
+    <div class="group safe-group">
+      <label class="row"><span>🔒 Safe Play <small class="muted">for children</small></span><input type="checkbox" class="switch" id="set-safe"></label>
+      <div class="row"><span>Break to show a grown-up</span>
+        <div class="seg" id="set-safebreak"><button data-v="10">10m</button><button data-v="15">15m</button><button data-v="20">20m</button><button data-v="30">30m</button></div>
+      </div>
+      <label class="row"><span>Glass lock animation</span><input type="checkbox" class="switch" id="set-safeanim"></label>
+    </div>
+    <p class="group-note safe-note" id="safe-note"></p>
     <div class="group">
       <button class="row link" id="btn-name"><span>Your name</span><span class="muted" id="set-name"></span></button>
+      <button class="row link" id="btn-sounds"><span>🌿 Nature sounds</span><span class="muted" id="set-amb">Off</span></button>
     </div>
     <div class="group">
       <label class="row"><span>Sound</span><input type="checkbox" class="switch" id="set-sound"></label>
       <label class="row" id="row-haptics"><span>Vibration</span><input type="checkbox" class="switch" id="set-haptics"></label>
       <label class="row"><span>Numbers on Slide tiles</span><input type="checkbox" class="switch" id="set-numbers"></label>
+      <label class="row"><span>Frequent breaks <small class="muted">also at 30 & 60 min</small></span><input type="checkbox" class="switch" id="set-frequent"></label>
+      <label class="row"><span>Opening animation</span><input type="checkbox" class="switch" id="set-splash"></label>
       <div class="row"><span>Appearance</span>
         <div class="seg" id="set-theme" role="radiogroup">
           <button data-v="auto">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button>
@@ -139,6 +166,7 @@
     <p class="muted" id="win-text"></p>
     <div class="win-chips" id="win-chips"></div>
     <div class="win-stats" id="win-stats"></div>
+    <button class="primary" id="win-get" hidden><span>Get Tile Tile — free</span><svg viewBox="0 0 24 24"><path d="M12 3.5V15M7.5 10.5L12 15l4.5-4.5"/><path d="M4.5 17v1.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V17"/></svg></button>
     <button class="primary" id="win-next"><span>Next level</span><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
     <div class="win-row">
       <button class="secondary" id="win-replay" aria-label="Replay"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg><span>Replay</span></button>
@@ -189,6 +217,33 @@
   </div>
 </div>
 
+<!-- NATURE SOUNDS -->
+<div class="sheet" id="sheet-sounds" role="dialog" aria-modal="true" aria-labelledby="amb-title" hidden>
+  <div class="grab"></div>
+  <div class="sheet-head"><h2 id="amb-title">Nature sounds</h2><button class="text-btn" data-close>Done</button></div>
+  <div class="sheet-body">
+    <div class="amb-presets" id="amb-presets">
+      <button data-p="rain,night">🌧️ Rainy night</button><button data-p="birds,stream,wind">🌲 Forest</button><button data-p="storm,wind">⛈️ Storm</button><button data-p="waves,wind">🏖️ Seaside</button><button data-p="fire,night">🏕️ Campfire</button>
+    </div>
+    <div class="group amb-list" id="amb-list"></div>
+    <div class="group"><label class="row"><span>Mute all sounds</span><input type="checkbox" class="switch" id="amb-mute"></label></div>
+    <p class="group-note">Mix as many as you like. Made on your device — no internet needed. They pause when you leave the app.</p>
+  </div>
+</div>
+
+<!-- BADGES -->
+<div class="sheet tall" id="sheet-badges" role="dialog" aria-modal="true" aria-labelledby="bd-title" hidden>
+  <div class="grab"></div>
+  <div class="sheet-head"><h2 id="bd-title">Badges <span class="bd-count" id="bd-count">0</span></h2><button class="text-btn" data-close>Done</button></div>
+  <div class="sheet-body">
+    <p class="group-note">A badge for every 25 levels in each game — with almost all the ★ in those levels. From level 50 on, the other games need to keep up too (25 levels behind at most), so you play them all.</p>
+    <h3 class="bd-h">Next badges</h3>
+    <div id="bd-next"></div>
+    <h3 class="bd-h">Earned</h3>
+    <div id="bd-list"></div>
+  </div>
+</div>
+
 <!-- INSTALL -->
 <div class="sheet" id="sheet-install" role="dialog" aria-modal="true" aria-labelledby="ins-title" hidden>
   <div class="grab"></div>
@@ -213,6 +268,40 @@
     <button class="primary" id="name-go" type="submit" disabled><span>Let's play</span><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
     <button class="secondary" id="name-cancel" type="button" hidden>Cancel</button>
   </form>
+</div>
+
+<!-- GROWN-UP CHECK -->
+<div class="modal" id="modal-gate" role="dialog" aria-modal="true" aria-labelledby="gate-title" hidden>
+  <form class="modal-card" id="gate-form" autocomplete="off">
+    <div class="modal-emoji">🔒</div>
+    <h2 id="gate-title">Turn off Safe Play?</h2>
+    <p id="gate-q">A grown-up needs to answer.</p>
+    <input id="gate-input" class="gate-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="Answer" aria-label="Answer">
+    <button class="primary" type="submit">Confirm</button>
+    <button class="secondary" type="button" id="gate-cancel">Cancel</button>
+  </form>
+</div>
+
+<!-- SAFE PLAY BREAK -->
+<div class="modal" id="modal-kid" role="alertdialog" aria-modal="true" aria-labelledby="kid-title" hidden>
+  <div class="modal-card">
+    <div class="modal-emoji">🌟</div>
+    <h2 id="kid-title">Break time!</h2>
+    <p id="kid-text">Please give the phone to a grown-up.</p>
+    <button class="primary" id="kid-go">🔒 Grown-up: keep playing</button>
+    <button class="secondary" id="kid-home">Back to games</button>
+  </div>
+</div>
+
+<!-- SHARED LEVEL NOT REACHED YET -->
+<div class="modal" id="modal-locked" role="dialog" aria-modal="true" aria-labelledby="lk2-title" hidden>
+  <div class="modal-card">
+    <div class="modal-emoji">🔒</div>
+    <h2 id="lk2-title">Level locked</h2>
+    <p id="lk2-text"></p>
+    <button class="primary" id="lk2-go">Challenge accepted 💪</button>
+    <button class="secondary" id="lk2-ok">Got it</button>
+  </div>
 </div>
 
 <!-- BREAK REMINDER -->
@@ -243,6 +332,7 @@
 <script src="config.js"></script>
 <script src="engine.js"></script>
 <script src="qr.js"></script>
+<script src="sounds.js"></script>
 <script src="app.js"></script>
 <!-- Relay Relay messages + your own promotions (shown as a pop-up). Delete this line to turn them off. -->
 <script src="relay-notice.js" data-app="tiletile" data-accent="#007AFF" defer></script>

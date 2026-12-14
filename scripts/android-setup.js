@@ -38,6 +38,15 @@ if (fs.existsSync(GRADLE)) {
   let g = fs.readFileSync(GRADLE, 'utf8');
   if (!g.includes('checkReleaseBuilds')) { g = g.replace(/android\s*\{/, 'android {\n    lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }'); fs.writeFileSync(GRADLE, g); }
 }
+// Google Play needs a bigger version code for every upload: the workflow passes its run number.
+if (fs.existsSync(GRADLE)) {
+  const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+  const code = Math.max(1, parseInt(process.env.VERSION_CODE || '1', 10) || 1);
+  let g = fs.readFileSync(GRADLE, 'utf8');
+  g = g.replace(/versionCode\s+\d+/, 'versionCode ' + code).replace(/versionName\s+"[^"]*"/, 'versionName "' + pkg.version + '"');
+  fs.writeFileSync(GRADLE, g);
+  console.log('Version ' + pkg.version + ' (code ' + code + ')');
+}
 // Google Play: target Android 16 (API 36) or newer — Capacitor 9 already does; never go lower.
 const VARS = 'android/variables.gradle';
 if (fs.existsSync(VARS)) {
