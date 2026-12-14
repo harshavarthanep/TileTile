@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Tile Tile · Calm Puzzles</title>
+<meta name="description" content="Four calm puzzles with endless levels: Slide, Connect, Roll and Loop. Free, offline, no ads, no tracking.">
+<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tile Tile">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- HOME -->
+  <section id="home" class="screen active" aria-label="Games">
+    <header class="home-head">
+      <div>
+        <h1>Tile Tile</h1>
+        <p class="sub">Four calm puzzles · Endless levels</p>
+      </div>
+      <button class="icon-btn" id="btn-settings" aria-label="Settings">
+        <svg viewBox="0 0 24 24"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.6 7.6 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 2.6-1.5l2.4 1 2-3.4-2-1.6Z"/></svg>
+      </button>
+    </header>
+    <div class="cards" id="cards"></div>
+    <div class="session-pill" id="session-pill" hidden></div>
+    <p class="foot">No ads · No tracking · Works offline</p>
+  </section>
+
+  <!-- GAME -->
+  <section id="game" class="screen" aria-label="Game">
+    <header class="bar">
+      <button class="icon-btn" id="btn-back" aria-label="Back to games">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <button class="title-btn" id="btn-levels" aria-label="Choose level">
+        <span id="g-name">Slide</span>
+        <strong><span id="g-level">Level 1</span> <svg viewBox="0 0 24 24" class="chev"><path d="M7 10l5 5 5-5"/></svg></strong>
+      </button>
+      <button class="icon-btn" id="btn-restart" aria-label="Restart level">
+        <svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>
+      </button>
+    </header>
+    <div class="stats" id="g-stats" aria-live="polite"></div>
+    <div class="board" id="board"><canvas id="cv" aria-label="Puzzle board"></canvas></div>
+    <nav class="tools" id="tools"></nav>
+  </section>
+</div>
+
+<!-- SHEETS -->
+<div class="scrim" id="scrim" hidden></div>
+
+<div class="sheet" id="sheet-settings" role="dialog" aria-modal="true" aria-labelledby="set-title" hidden>
+  <div class="grab"></div>
+  <div class="sheet-head"><h2 id="set-title">Settings</h2><button class="text-btn" data-close>Done</button></div>
+  <div class="sheet-body">
+    <div class="group">
+      <label class="row"><span>Sound</span><input type="checkbox" class="switch" id="set-sound"></label>
+      <label class="row" id="row-haptics"><span>Vibration</span><input type="checkbox" class="switch" id="set-haptics"></label>
+      <label class="row"><span>Numbers on Slide tiles</span><input type="checkbox" class="switch" id="set-numbers"></label>
+      <div class="row"><span>Appearance</span>
+        <div class="seg" id="set-theme" role="radiogroup">
+          <button data-v="auto">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button>
+        </div>
+      </div>
+    </div>
+    <p class="group-note" id="session-note">Play time is counted only while a puzzle is open.</p>
+
+    <div class="group">
+      <button class="row link" id="btn-install"><span>Install app</span><span class="chev-r">›</span></button>
+      <a class="row link" id="link-products" href="#" target="_blank" rel="noopener"><span>Explore other products</span><span class="chev-r">↗</span></a>
+      <a class="row link" id="link-feedback" href="#"><span>Send feedback</span><span class="chev-r">↗</span></a>
+    </div>
+
+    <div class="group">
+      <div class="row"><span>Puzzles solved</span><span class="muted" id="set-solved">0</span></div>
+      <button class="row link danger" id="btn-reset"><span>Reset all progress</span></button>
+    </div>
+    <p class="group-note center" id="about">Tile Tile · Free · No ads · No tracking · Works offline</p>
+  </div>
+</div>
+
+<div class="sheet" id="sheet-levels" role="dialog" aria-modal="true" aria-labelledby="lv-title" hidden>
+  <div class="grab"></div>
+  <div class="sheet-head"><h2 id="lv-title">Levels</h2><button class="text-btn" data-close>Done</button></div>
+  <div class="sheet-body">
+    <div class="pager">
+      <button class="icon-btn" id="lv-prev" aria-label="Previous levels"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <span id="lv-range">1 – 30</span>
+      <button class="icon-btn" id="lv-next" aria-label="Next levels"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <div class="lv-grid" id="lv-grid"></div>
+    <p class="group-note center">Levels never run out. Each one is made fresh and never repeats.</p>
+  </div>
+</div>
+
+<div class="sheet" id="sheet-win" role="dialog" aria-modal="true" aria-labelledby="win-title" hidden>
+  <div class="grab"></div>
+  <div class="sheet-body win">
+    <div class="win-badge" id="win-badge"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+    <h2 id="win-title">Solved</h2>
+    <p class="muted" id="win-text"></p>
+    <div class="win-stats" id="win-stats"></div>
+    <button class="primary" id="win-next">Next level</button>
+    <div class="win-row">
+      <button class="secondary" id="win-replay">Replay</button>
+      <button class="secondary" id="win-home">All games</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet" id="sheet-install" role="dialog" aria-modal="true" aria-labelledby="ins-title" hidden>
+  <div class="grab"></div>
+  <div class="sheet-head"><h2 id="ins-title">Install Tile Tile</h2><button class="text-btn" data-close>Done</button></div>
+  <div class="sheet-body">
+    <div class="group steps">
+      <div class="row"><b>iPhone / iPad</b><span class="muted">Open in Safari → Share <span class="kbd">⬆︎</span> → Add to Home Screen</span></div>
+      <div class="row"><b>Android</b><span class="muted">Chrome menu ⋮ → Install app (or Add to Home screen)</span></div>
+      <div class="row"><b>Windows / Mac / Linux</b><span class="muted">Chrome or Edge → install icon in the address bar</span></div>
+    </div>
+    <p class="group-note">Once installed it opens full screen and works without internet.</p>
+  </div>
+</div>
+
+<!-- BREAK REMINDER -->
+<div class="modal" id="modal-break" role="alertdialog" aria-modal="true" aria-labelledby="br-title" hidden>
+  <div class="modal-card">
+    <div class="modal-emoji">🌿</div>
+    <h2 id="br-title">Time for a short break</h2>
+    <p id="br-text">You've been playing for 90 minutes. Stand up, stretch, drink some water and rest your eyes.</p>
+    <button class="primary" id="br-continue" disabled>Continue in 10</button>
+    <button class="secondary" id="br-rest">Take a break</button>
+  </div>
+</div>
+
+<div class="modal" id="modal-lock" role="alertdialog" aria-modal="true" aria-labelledby="lk-title" hidden>
+  <div class="modal-card">
+    <div class="modal-emoji">🌙</div>
+    <h2 id="lk-title">That's enough for now</h2>
+    <p>You've played for 3 hours. Puzzles are paused so you can rest. Close the app and come back later — your progress is saved.</p>
+    <button class="secondary" id="lk-ok">OK</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="photo-input" accept="image/*" hidden>
+
+<noscript><p style="padding:24px;font-family:sans-serif">Tile Tile needs JavaScript turned on.</p></noscript>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
