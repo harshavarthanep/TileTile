@@ -93,8 +93,8 @@
   .reveal { opacity: 0; transform: translateY(24px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.9,.25,1); }
   .reveal.in { opacity: 1; transform: none; }
   @media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; transition: none; } html { scroll-behavior: auto; } }
-  .tiles-anim { display: inline-grid; grid-template-columns: repeat(2, 26px); gap: 6px; vertical-align: middle; margin-right: 6px; }
-  .tiles-anim i { width: 26px; height: 26px; border-radius: 8px; display: block; animation: bob 3s ease-in-out infinite; }
+  .tiles-anim { display: inline-grid; grid-template-columns: repeat(2, 11px); gap: 3px; vertical-align: middle; margin-right: 6px; }
+  .tiles-anim i { width: 11px; height: 11px; border-radius: 3.5px; display: block; animation: bob 3s ease-in-out infinite; }
   .tiles-anim i:nth-child(2) { animation-delay: .2s; } .tiles-anim i:nth-child(3) { animation-delay: .4s; } .tiles-anim i:nth-child(4) { animation-delay: .6s; }
   @keyframes bob { 50% { transform: translateY(-6px) rotate(6deg); } }
   .stat-row { display: flex; gap: 36px; justify-content: center; flex-wrap: wrap; margin-top: 40px; }
@@ -123,6 +123,24 @@
   .mdl .btn { width: 100%; margin-bottom: 10px; }
   .mdl ol { text-align: left; margin: 0 0 18px; padding-left: 22px; color: var(--fg); }
   .mdl ol li { margin: 6px 0; }
+  /* install for this device (top of the page) */
+  .btn.big { height: 56px; padding: 0 28px; font-size: 18px; box-shadow: 0 14px 34px -12px rgba(0,122,255,.75); position: relative; overflow: hidden; }
+  .btn.big::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.35), transparent); animation: shine 3.2s 1.2s ease-in-out infinite; }
+  @keyframes shine { 0%, 60% { left: -60%; } 100% { left: 130%; } }
+  .btn .dico { display: inline-grid; width: 22px; height: 22px; place-items: center; font-size: 19px; }
+  .req { font-size: 14px; color: var(--muted); margin: 14px 0 0; }
+  .plats { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; margin-top: 10px; font-size: 14px; }
+  .plats a { color: var(--blue); }
+  .plats a.cur { display: none; }
+  .dl .os.me { order: -1; box-shadow: 0 0 0 2px var(--blue), 0 18px 40px -18px rgba(0,122,255,.6); }
+  .dl .os.flash { animation: flashme 1.6s ease 2; }
+  @keyframes flashme { 0%, 100% { box-shadow: 0 0 0 2px var(--blue); } 50% { box-shadow: 0 0 0 7px rgba(0,122,255,.35), 0 0 0 2px var(--blue); transform: translateY(-4px); } }
+  .dl .grid .os.me .btn { animation: nudge 2.6s 1s ease-in-out infinite; }
+  @keyframes nudge { 0%, 80%, 100% { transform: none; } 88% { transform: translateY(-3px); } }
+  .hero h1, .hero .lead, .hero .cta, .hero .req, .hero .plats { animation: heroin .8s cubic-bezier(.2,.9,.3,1) both; }
+  .hero .lead { animation-delay: .08s; } .hero .cta { animation-delay: .16s; } .hero .req, .hero .plats { animation-delay: .24s; }
+  @keyframes heroin { from { opacity: 0; transform: translateY(18px); } }
+  @media (prefers-reduced-motion: reduce) { .btn.big::after, .dl .os.flash, .dl .grid .os.me .btn, .hero * { animation: none !important; } }
 </style>
 </head>
 <body>
@@ -139,9 +157,11 @@
     <h1>Four calm puzzles.<br><span class="grad">Endless levels.</span></h1>
     <p class="lead">Rebuild pictures, join the dots, roll the ball home and close every loop — in one beautiful app that works offline on every device. Free.</p>
     <div class="cta">
-      <a class="btn pri" id="play-now" href="../">▶ Play now — free</a>
-      <a class="btn sec" href="#download">Get the app</a>
+      <a class="btn pri big" id="hero-get" href="#download"><span class="dico" id="hero-ico">⬇</span><span id="hero-lbl">Get the app</span></a>
+      <a class="btn sec" id="play-now" href="../" style="height:56px">▶ Play in your browser</a>
     </div>
+    <p class="req" id="hero-req">Free for Windows, Mac, Linux, Android, iPhone, iPad and the web.</p>
+    <div class="plats" id="plats"><span class="muted">Other devices:</span><a href="#download" data-os="windows">Windows</a><a href="#download" data-os="mac">Mac</a><a href="#download" data-os="linux">Linux</a><a href="#download" data-os="android">Android</a><a href="#download" data-os="ios">iPhone &amp; iPad</a><a href="#download" data-os="chromebook">Chromebook</a></div>
     <div class="pills"><span class="pill">Works offline</span><span class="pill">No sign-up</span><span class="pill noads-only">No tracking</span><span class="pill">Kids to grandparents</span><span class="pill noads-only">No ads</span></div>
     <div class="phones reveal">
       <div class="phone side l"><img src="media/shot-connect.jpg" alt="Connect game" loading="lazy"></div>
@@ -180,7 +200,7 @@
     <div class="center reveal"><h2>Everything you'd expect.<br>Nothing that nags you.</h2></div>
     <div class="grid g4" style="margin-top:44px">
       <div class="card reveal"><div class="ic" style="background:var(--o)">∞</div><h3>Endless levels</h3><p class="muted">Every level is built from its number. Always solvable, never repeated.</p></div>
-      <div class="card reveal"><div class="ic" style="background:var(--p)">💡</div><h3>Smart hints</h3><p class="muted">A hint makes one real move for you — it never just solves the whole thing.</p></div>
+      <div class="card reveal"><div class="ic" style="background:var(--p)">💡</div><h3>Hints that teach</h3><p class="muted">A hint shows the next moves, then puts them back — you make them. Really stuck? Solve does one part.</p></div>
       <div class="card reveal"><div class="ic" style="background:var(--g)">★</div><h3>Beat your best</h3><p class="muted">Replay any finished level. Your record only changes when you do better.</p></div>
       <div class="card reveal"><div class="ic" style="background:var(--b)">🪪</div><h3>Your score card</h3><p class="muted">A gorgeous card with your stats. Unlock new themes as you play. Share or print it.</p></div>
       <div class="card reveal"><div class="ic" style="background:#FF2D55">↗</div><h3>Challenge friends</h3><p class="muted">Share any level. Your friend opens the exact same puzzle.</p></div>
@@ -236,7 +256,7 @@
 <section id="download" class="dl">
   <div class="wrap">
     <div class="center reveal"><h2>Get Tile Tile. It's free.</h2><p class="lead">Pick your device. Your progress can move between them with Export and Import.</p></div>
-    <div class="grid g3" style="margin-top:40px">
+    <div class="grid g3" id="os-grid" style="margin-top:40px">
       <div class="card os reveal" data-os="web"><span class="me-tag">Your device</span><h3>🌐 Play in your browser</h3><small>Any phone, tablet or computer. Nothing to install.</small><a class="btn pri" id="dl-web" href="../">Play now</a></div>
       <div class="card os reveal" data-os="android"><span class="me-tag">Your device</span><h3>🤖 Android</h3><small>Phones & tablets. Allow "Install unknown apps" once.</small><a class="btn pri" id="dl-apk" href="#">Download APK</a></div>
       <div class="card os reveal soon" data-os="play" id="os-play"><span class="me-tag">Your device</span><h3>▶ Google Play</h3><small id="play-note">Coming soon.</small><a class="btn pri" id="dl-play" href="#">Coming soon</a></div>
@@ -256,7 +276,7 @@
       <details class="reveal"><summary>Is it really free?</summary><p>Yes. Every game and every level is free to play.<span class="noads-only"> There are no ads and nothing to buy.</span><span class="ads-only"> A small banner on the home screen and optional short videos (only if you choose to watch one for an instant hint) keep it free.</span></p></details>
       <details class="reveal"><summary>Do levels ever run out?</summary><p>No. Each level is generated from its number, so there are endless levels — and every one is different and always solvable.</p></details>
       <details class="reveal"><summary>Is it safe for kids?</summary><p>Yes. There are no accounts and no chat<span class="noads-only">, and no personal data is collected</span>. Break reminders appear after 90 minutes and puzzles pause after 3 hours.</p></details>
-      <details class="reveal"><summary>How do hints work?</summary><p>You get 5 free hints. Each one makes a real move for you — two tiles in Slide, one piece in Roll, one line in Connect, one tile in Loop. Used hints come back on their own over time, even when the app is closed.</p></details>
+      <details class="reveal"><summary>How do hints and Solve work?</summary><p>A <b>hint</b> shows you the way, then puts everything back so you make the moves yourself: two tiles slide and slide back in Slide, two blocks move and the ball's road appears as a dotted line in Roll, one colour's route appears as a dotted line in Connect, and two tiles turn and turn back in Loop. You get 5. <b>Solve</b> does one part for you for real — two tiles in Slide, one block in Roll, one colour in Connect, one shape in Loop. You get 4. When they're all used, they come back on their own over time, even when the app is closed.</p></details>
       <details class="reveal"><summary>Can I move my progress to a new phone?</summary><p>Yes. Settings → Export progress on the old device, then Import progress on the new one.</p></details>
       <details class="reveal"><summary>Does it need internet?</summary><p>Only the first time you open it. After that, everything works offline.</p></details>
     </div>
@@ -316,8 +336,63 @@ var SITE = {
   else if (/Win/.test(navigator.platform || ua)) os = 'windows';
   else if (/Mac/.test(navigator.platform || ua)) os = 'mac';
   else if (/Linux/.test(navigator.platform || ua)) os = 'linux';
-  var me = document.querySelector('.os[data-os="' + os + '"]'); if (me) me.classList.add('me');
   if (/arm|aarch64/i.test(ua) && os === 'windows') set('dl-win', dl + 'TileTile-Windows-Setup-arm64.exe');
+  // ---- this device first: the top button, and its card leads the Get section ----
+  var META = {
+    windows: { n: 'Windows', ico: '🪟', a: 'dl-win', req: 'Windows 10 & 11 · Intel, AMD and ARM',
+      steps: ['Open <b>the Tile Tile installer</b> from your Downloads.', 'If Windows says “Windows protected your PC”, click <b>More info → Run anyway</b>.', 'Tile Tile opens and appears in the Start menu.'] },
+    mac: { n: 'Mac', ico: '💻', a: 'dl-mac', req: 'macOS · Apple silicon and Intel',
+      steps: ['Open <b>TileTile-Mac.dmg</b> and drag Tile Tile into <b>Applications</b>.', 'Open Tile Tile from Applications.', 'If macOS can’t check the developer: <b>System Settings → Privacy &amp; Security → Open Anyway</b> (only once).'] },
+    linux: { n: 'Linux', ico: '🐧', a: 'dl-linux', req: 'AppImage for any 64-bit distro · .deb for Ubuntu & Debian',
+      steps: ['Right-click the AppImage → <b>Properties</b> → allow it to run as a program.', 'Double-click it to play.', 'Prefer a package? Use the .deb in the Linux card below.'] },
+    android: { n: 'Android', ico: '🤖', a: 'dl-apk', req: 'Android phones & tablets',
+      steps: ['Open <b>TileTile-Android.apk</b> from your notifications or Downloads.', 'If asked, allow your browser to <b>install unknown apps</b>.', 'Tap <b>Install</b>, then open Tile Tile.'] },
+    play: { n: 'Android', ico: '▶', a: 'dl-play', req: 'From Google Play — with automatic updates', store: true },
+    ios: { n: /iPad/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'iPad' : 'iPhone', ico: '📱', req: 'In Safari · works offline like an app', web: true },
+    chromebook: { n: 'Chromebook', ico: '⌨️', req: 'In Chrome · installs like an app', web: true,
+      steps: ['Open the game in Chrome.', 'Click the <b>install</b> icon in the address bar (or menu ⋮ → <b>Install Tile Tile</b>).', 'It opens in its own window and works offline.'] },
+    web: { n: 'your browser', ico: '🌐', req: 'Any phone, tablet or computer', web: true }
+  };
+  var M = META[os], hb = document.getElementById('hero-get');
+  if (os === 'ios' && SITE.appStore) { M = { n: M.n, ico: '', a: null, href: SITE.appStore, req: 'From the App Store', store: true }; }
+  document.getElementById('hero-ico').textContent = M.ico || '⬇';
+  document.getElementById('hero-lbl').textContent = os === 'play' ? 'Get it on Google Play' : (os === 'ios' && !SITE.appStore) ? 'Add to ' + M.n : M.web ? (os === 'chromebook' ? 'Install on Chromebook' : 'Play now — free') : M.store ? 'Download on the App Store' : 'Download for ' + M.n;
+  document.getElementById('hero-req').textContent = 'Free · ' + M.req + '.';
+  if (os === 'web') document.getElementById('play-now').style.display = 'none';
+  var pl = document.querySelector('#plats a[data-os="' + (os === 'play' ? 'android' : os) + '"]'); if (pl) pl.classList.add('cur');
+  var me = document.querySelector('.os[data-os="' + os + '"]');
+  if (me) { me.classList.add('me'); me.parentNode.insertBefore(me, me.parentNode.firstChild); }
+  document.getElementById('plats').addEventListener('click', function (e) {
+    var a = e.target.closest('a[data-os]'); if (!a) return;
+    var c = document.querySelector('.os[data-os="' + a.getAttribute('data-os') + '"]') || (a.getAttribute('data-os') === 'android' && document.querySelector('.os[data-os="play"]'));
+    if (c) { e.preventDefault(); c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); }
+  });
+  hb.addEventListener('click', function (e) {
+    e.preventDefault();
+    if (M.store) { location.href = M.href || document.getElementById(M.a).href; return; }
+    if (os === 'web') { location.href = '../'; return; }
+    if (os === 'ios') { openModal('Add Tile Tile to your ' + M.n); return; }
+    if (os === 'chromebook') { if (deferred) { deferred.prompt(); return; } showSteps('Install on your Chromebook', M.steps, '../', '▶ Open the game'); return; }
+    var link = document.getElementById(M.a).href;
+    location.href = link;   // the download starts; the page stays
+    showSteps('Your download is starting', M.steps, link, '⬇ Download again');
+  });
+  function showSteps(title, steps, href, txt) {
+    document.getElementById('mdl-t').textContent = title;
+    document.getElementById('mdl-p').textContent = 'Tile Tile for ' + M.n + ' — free, works offline.';
+    document.querySelector('#mdl .big').textContent = M.ico || '⬇';
+    document.getElementById('mdl-body').innerHTML = '<ol>' + steps.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol><a class="btn sec" href="' + href + '">' + txt + '</a>';
+    document.getElementById('mdl-x').textContent = 'Done';
+    m.classList.add('show');
+  }
+  // arriving from the app's "Install app" (or a #download link): go to this device's card and make it glow
+  if (/[?&]from=/.test(location.search) || location.hash === '#download') {
+    setTimeout(function () {
+      var tgt = me || document.getElementById('download');
+      tgt.scrollIntoView({ behavior: 'smooth', block: me ? 'center' : 'start' });
+      if (me) { me.classList.remove('flash'); void me.offsetWidth; me.classList.add('flash'); }
+    }, 350);
+  }
   document.getElementById('yr').textContent = new Date().getFullYear();
 
   // ===== Try it: a real game in a frame, easy levels, no saving =====
@@ -351,6 +426,9 @@ var SITE = {
       h += btn('sec', '../', '▶ Play full version in browser');
     }
     document.getElementById('mdl-t').textContent = title || 'Nice one!';
+    document.getElementById('mdl-p').textContent = 'Get Tile Tile for endless levels, badges and offline play.';
+    document.querySelector('#mdl .big').textContent = '🎉';
+    document.getElementById('mdl-x').textContent = 'Keep playing';
     document.getElementById('mdl-body').innerHTML = h;
     var ib = document.getElementById('mdl-inst');
     if (ib) ib.addEventListener('click', function () { deferred.prompt(); deferred.userChoice.then(function () { deferred = null; close(); }); });

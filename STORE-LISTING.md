@@ -46,7 +46,7 @@ Tile Tile brings four classic puzzle games together in a clean, minimal design t
 
 WHY YOU'LL LOVE IT
 • Endless levels – every level is built from its number, always solvable, never repeated
-• Smart hints that make one real move (never the whole solution) and refill over time
+• Hints that show you the next moves, then let you make them – and Solve when you're really stuck
 • Stars for every level – replay any level to earn ★★★
 • Rare badges every 25 levels, with your own score card to share
 • Nature sounds – rain, thunderstorm, wind, ocean waves, river, birds, night crickets and campfire. Mix your own calm.
@@ -61,7 +61,7 @@ MADE FOR FAMILIES
 
 Made by H24 Creationz.
 ```
-*(Ads version: add the line `• Free with optional videos – watch one for an extra hint, skip, ★★★ or badge help.` under "WHY YOU'LL LOVE IT".)*
+*(Ads version: add the line `• Free with optional videos – watch one for an extra hint, Solve, skip, ★★★ or badge help.` under "WHY YOU'LL LOVE IT".)*
 
 **Category:** Game → Puzzle · **Tags (up to 5):** Puzzle, Brain games, Logic, Casual, Relaxing
 

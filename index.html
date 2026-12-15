@@ -128,7 +128,7 @@
     <p class="group-note">Move your progress to a new phone or keep a backup. Changed files are refused.</p>
 
     <div class="group">
-      <button class="row link" id="btn-install"><span>Install app</span><span class="chev-r">›</span></button>
+      <button class="row link" id="btn-install"><span>📲 Install app <small class="muted">free · works offline</small></span><span class="chev-r">↗</span></button>
       <a class="row link" id="link-products" href="#" target="_blank" rel="noopener"><span>Explore other products</span><span class="chev-r">↗</span></a>
       <a class="row link" id="link-feedback" href="#"><span>Send feedback</span><span class="chev-r">↗</span></a>
       <a class="row link" id="link-privacy" href="privacy.html" target="_blank" rel="noopener"><span>Privacy</span><span class="chev-r">↗</span></a>
@@ -244,20 +244,6 @@
   </div>
 </div>
 
-<!-- INSTALL -->
-<div class="sheet" id="sheet-install" role="dialog" aria-modal="true" aria-labelledby="ins-title" hidden>
-  <div class="grab"></div>
-  <div class="sheet-head"><h2 id="ins-title">Install Tile Tile</h2><button class="text-btn" data-close>Done</button></div>
-  <div class="sheet-body">
-    <div class="group steps">
-      <div class="row"><b>iPhone / iPad</b><span class="muted">Open in Safari → Share <span class="kbd">⬆︎</span> → Add to Home Screen</span></div>
-      <div class="row"><b>Android</b><span class="muted">Chrome menu ⋮ → Install app (or Add to Home screen)</span></div>
-      <div class="row"><b>Windows / Mac / Linux</b><span class="muted">Chrome or Edge → install icon in the address bar</span></div>
-    </div>
-    <p class="group-note">Once installed it opens full screen and works without internet.</p>
-  </div>
-</div>
-
 <!-- NAME (required) -->
 <div class="modal" id="modal-name" role="dialog" aria-modal="true" aria-labelledby="nm-title" hidden>
   <form class="modal-card name-card" id="name-form" autocomplete="off">
@@ -268,6 +254,19 @@
     <button class="primary" id="name-go" type="submit" disabled><span>Let's play</span><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
     <button class="secondary" id="name-cancel" type="button" hidden>Cancel</button>
   </form>
+</div>
+
+<!-- INSTALL INVITE (website version only) -->
+<div class="modal" id="modal-install" role="dialog" aria-modal="true" aria-labelledby="inst-title" hidden>
+  <div class="modal-card inst-card">
+    <div class="inst-logo"><i style="background:#FF9500"></i><i style="background:#AF52DE"></i><i style="background:#34C759"></i><i style="background:#007AFF"></i></div>
+    <h2 id="inst-title">Get Tile Tile</h2>
+    <p id="inst-text"></p>
+    <ul class="inst-pts"><li>✈︎ Works offline</li><li>⚡ Opens in a tap</li><li>🔒 No account</li></ul>
+    <button class="primary" id="inst-go"><span>Install the app</span></button>
+    <button class="secondary" id="inst-later">Not now</button>
+    <p class="inst-note">Tip: the app keeps its own progress. Settings → Export here, then Import in the app.</p>
+  </div>
 </div>
 
 <!-- GROWN-UP CHECK -->

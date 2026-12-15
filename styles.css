@@ -397,3 +397,31 @@ svg.medal.locked { opacity: .75; }
   .row { gap: 8px; }
   .row > span:first-child { min-width: 0; }
 }
+
+/* ===== Hint preview, Solve, install invite, small motions ===== */
+.tools .tool { flex: 1 1 0; min-width: 0; max-width: 72px; }
+.tools .tool.wide { max-width: 140px; }
+#tools.previewing .tool { opacity: .45; pointer-events: none; transition: opacity .2s; }
+#tools.previewing .tool[data-act="hint"] { opacity: 1; color: var(--accent); animation: glowpulse 1s ease-in-out infinite; }
+@keyframes glowpulse { 50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent), var(--shadow); } }
+.tool[data-act="solve"] svg { transition: transform .3s; }
+.tool.tapped { animation: tapbounce .38s cubic-bezier(.3,1.6,.5,1); }
+.tool.tapped[data-act="solve"] svg { transform: rotate(-18deg) scale(1.12); }
+@keyframes tapbounce { 0% { transform: scale(.9); } 60% { transform: scale(1.06); } to { transform: none; } }
+.tool .badge.bump { animation: bump .5s cubic-bezier(.3,1.8,.5,1); }
+@keyframes bump { 0% { transform: scale(.4); } 60% { transform: scale(1.3); } to { transform: none; } }
+/* home cards and level picker come in one after another */
+.cards .card { animation: cardin .5s cubic-bezier(.2,.9,.3,1.1) both; }
+.cards .card:nth-child(2) { animation-delay: .05s; } .cards .card:nth-child(3) { animation-delay: .1s; } .cards .card:nth-child(4) { animation-delay: .15s; }
+@keyframes cardin { from { opacity: 0; transform: translateY(14px) scale(.97); } }
+.sheet.show #lv-grid .lv { animation: cardin .35s ease both; }
+.sheet.show #lv-grid .lv:nth-child(n+7) { animation-delay: .04s; } .sheet.show #lv-grid .lv:nth-child(n+13) { animation-delay: .08s; } .sheet.show #lv-grid .lv:nth-child(n+19) { animation-delay: .12s; }
+/* install invite */
+.inst-card h2 { margin-top: 14px; }
+.inst-logo { width: 64px; height: 64px; margin: 2px auto 0; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.inst-logo i { border-radius: 10px; transform: scale(0); animation: sptile .45s cubic-bezier(.17,1.4,.4,1) forwards; }
+.inst-logo i:nth-child(2) { animation-delay: .08s; } .inst-logo i:nth-child(3) { animation-delay: .16s; } .inst-logo i:nth-child(4) { animation-delay: .24s; }
+.inst-pts { list-style: none; padding: 0; margin: 4px 0 16px; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.inst-pts li { font-size: 12.5px; font-weight: 600; padding: 5px 10px; border-radius: 99px; background: var(--card); box-shadow: var(--shadow); }
+.inst-note { font-size: 12px; color: var(--muted); margin: 10px 0 0; }
+@media (prefers-reduced-motion: reduce) { .cards .card, .sheet.show #lv-grid .lv, .tool.tapped, .tool .badge.bump, .inst-logo i { animation: none !important; transform: none; } }
