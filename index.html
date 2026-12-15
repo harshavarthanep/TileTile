@@ -23,7 +23,7 @@
 </head>
 <body>
 <!-- opening animation -->
-<div id="splash" aria-hidden="true"><div class="sp-pane p1"></div><div class="sp-pane p2"></div><span class="sp-seam"></span>
+<div id="splash" aria-hidden="true"><div class="sp-pane p1"></div><div class="sp-pane p2"></div>
   <div class="sp-in"><div class="sp-logo"><i style="--d:0;background:#FF9500"></i><i style="--d:1;background:#AF52DE"></i><i style="--d:2;background:#34C759"></i><i style="--d:3;background:#007AFF"></i><span class="sp-ring"></span><span class="sp-ring r2"></span></div>
   <b class="sp-word"><span style="--i:0">T</span><span style="--i:1">i</span><span style="--i:2">l</span><span style="--i:3">e</span><span style="--i:4">&nbsp;</span><span style="--i:5">T</span><span style="--i:6">i</span><span style="--i:7">l</span><span style="--i:8">e</span></b></div></div>
 <div id="app">
@@ -138,6 +138,9 @@
     <div class="group">
       <button class="row link" id="btn-export"><span class="rl"><i class="sq" style="--c:#007AFF" data-i="download"></i>Export progress</span><span class="chev-r">↓</span></button>
       <button class="row link" id="btn-import"><span class="rl"><i class="sq" style="--c:#5856D6" data-i="save"></i>Import progress</span><span class="chev-r">↑</span></button>
+    </div>
+    <div class="group" id="bk-group" hidden>
+      <label class="row"><span class="rl"><i class="sq" style="--c:#34C759" data-i="save"></i>Safe copy on this device <small class="muted" id="bk-where"></small></span><input type="checkbox" class="switch" id="set-backup"></label>
     </div>
     <p class="group-note">Move your progress to a new phone or keep a backup. Changed files are refused.</p>
 
@@ -293,6 +296,7 @@
     <input id="name-input" type="text" maxlength="20" placeholder="Your name" enterkeyhint="go" autocapitalize="words" spellcheck="false" aria-label="Your name">
     <button class="primary" id="name-go" type="submit" disabled><span>Let's play</span><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
     <button class="secondary" id="name-cancel" type="button" hidden>Cancel</button>
+    <button class="text-btn restore-link" id="name-restore" type="button">Played before? Restore your progress</button>
   </form>
 </div>
 
@@ -354,6 +358,15 @@
   </div>
 </div>
 
+<div class="modal" id="modal-backup" role="dialog" aria-modal="true" aria-labelledby="bk-title" hidden>
+  <div class="modal-card">
+    <div class="modal-ic" data-i="save" style="--c:#34C759"></div>
+    <h2 id="bk-title">Keep your progress safe</h2>
+    <p id="bk-text"></p>
+    <button class="primary" id="bk-allow">Allow</button>
+    <button class="secondary" id="bk-later">Not now</button>
+  </div>
+</div>
 <div class="modal" id="modal-time" role="dialog" aria-modal="true" aria-labelledby="tm-title" hidden>
   <div class="modal-card">
     <div class="modal-ic" data-i="triangle-alert" style="--c:#FF9500"></div>

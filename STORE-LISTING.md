@@ -99,6 +99,8 @@ Made by H24 Creationz.
 - Does your app collect or share any of the required user data types? → **No**
   - Optional, only if you keep the Relay Relay messages (`relay-notice.js`): it sends anonymous view/tap counts for your own messages, with no ID. To be strict, declare **App activity → App interactions**: collected, not shared, processed ephemerally: No, optional: No, purpose **Analytics**. Or delete the `relay-notice.js` line in `index.html` and answer **No data collected**.
 - Data is encrypted in transit → **Yes** · Users can request data deletion → everything stays on the device (Settings → Reset).
+- The progress backup (a file in the phone's Documents folder and Android's own Google backup) is **not** "collection":
+  the data never reaches you or any server of yours, so it needs no extra answer here.
 
 *Ads version* (follow Google's AdMob guide, Play data disclosure)
 - **Collected and shared:** Device or other IDs (advertising ID), App interactions, Diagnostics, approximate location (from IP)

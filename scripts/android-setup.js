@@ -9,6 +9,27 @@ let m = fs.readFileSync(MANIFEST, 'utf8');
 for (const p of ['android.permission.VIBRATE']) // tap feedback (never asks — Android allows it at install)
   if (!m.includes(`"${p}"`)) m = m.replace('</manifest>', `    <uses-permission android:name="${p}" />\n</manifest>`);
 
+// Safe copy of the progress (Documents/TileTile). Android 11+ needs no permission for the app's own file; only Android 9–10
+// ask once ("allow access to files"). This is the normal, Google Play–approved storage permission, limited to those old
+// versions. The restricted "All files access" (MANAGE_EXTERNAL_STORAGE) is NOT used — Google Play does not allow it for games.
+if (!m.includes('android.permission.WRITE_EXTERNAL_STORAGE'))
+  m = m.replace('</manifest>', '    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n</manifest>');
+if (!m.includes('requestLegacyExternalStorage')) m = m.replace('<application', '<application android:requestLegacyExternalStorage="true"');
+
+// Android's own backup (Google): progress comes back by itself when the app is installed again on the same Google account.
+// No permission and nothing to set up. Caches are left out so the backup stays small.
+m = m.replace(/android:allowBackup="[^"]*"/, 'android:allowBackup="true"');
+if (!m.includes('android:allowBackup')) m = m.replace('<application', '<application android:allowBackup="true"');
+if (!m.includes('android:fullBackupContent')) m = m.replace('<application', '<application android:fullBackupContent="@xml/tt_backup_rules"');
+if (!m.includes('android:dataExtractionRules')) m = m.replace('<application', '<application android:dataExtractionRules="@xml/tt_data_rules"');
+{
+  const X = path.join(RES, 'xml'); fs.mkdirSync(X, { recursive: true });
+  const skip = ['app_webview/Default/Service Worker/', 'app_webview/Default/GPUCache/', 'app_webview/Default/Code Cache/', 'app_webview/Default/blob_storage/']
+    .map(p => `        <exclude domain="root" path="${p}" />`).join('\n');
+  fs.writeFileSync(path.join(X, 'tt_backup_rules.xml'), `<?xml version="1.0" encoding="utf-8"?>\n<full-backup-content>\n${skip.replace(/^ {4}/gm, '')}\n</full-backup-content>\n`);
+  fs.writeFileSync(path.join(X, 'tt_data_rules.xml'), `<?xml version="1.0" encoding="utf-8"?>\n<data-extraction-rules>\n    <cloud-backup>\n${skip}\n    </cloud-backup>\n    <device-transfer>\n${skip}\n    </device-transfer>\n</data-extraction-rules>\n`);
+}
+
 // Ads version: AdMob needs its app ID in the manifest, or the app closes at start.
 let cfg = {};
 try { const box = { window: {} }; vm.runInNewContext(fs.readFileSync('config.js', 'utf8'), box); cfg = box.window.TT_CONFIG || {}; } catch (e) { }
@@ -55,4 +76,4 @@ if (fs.existsSync(VARS)) {
   v = v.replace(/compileSdkVersion\s*=\s*(\d+)/, (a, n) => +n < 36 ? 'compileSdkVersion = 36' : a);
   fs.writeFileSync(VARS, v);
 }
-console.log('Android project prepared: icons, splash screens, vibration' + (hasAdmob ? ', AdMob' : '') + '.');
+console.log('Android project prepared: icons, splash screens, vibration, backup' + (hasAdmob ? ', AdMob' : '') + '.');

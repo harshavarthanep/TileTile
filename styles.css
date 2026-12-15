@@ -366,21 +366,16 @@ svg.medal.locked { opacity: .75; }
 /* splash — logo tiles pop in, the word types in, then the screen opens from the middle */
 #splash { position: fixed; inset: 0; z-index: 100; pointer-events: auto; overflow: hidden; touch-action: none; }
 #splash.open { pointer-events: none; }
-/* opening animation (like Tune Tune): the logo tiles assemble on a colourful screen, a bright seam appears in the
-   middle, then the screen splits open from the centre */
-#splash .sp-pane { position: absolute; top: 0; bottom: 0; width: 50.5%;
-  background: linear-gradient(135deg, #FFB340, #E06BE8 34%, #4C8DFF 68%, #3FD27A); background-size: 200% 100%;
-  transition: transform .7s cubic-bezier(.7,0,.25,1); will-change: transform; }
-#splash .p1 { left: 0; background-position: 0 0; }
-#splash .p2 { right: 0; background-position: 100% 0; }
-#splash .sp-pane::before { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 70% at 50% 40%, rgba(255,255,255,.28), transparent 60%); }
-:root[data-theme="dark"] #splash .sp-pane::after { content: ""; position: absolute; inset: 0; background: rgba(10,10,20,.38); }
-@media (prefers-color-scheme: dark) { :root[data-theme="auto"] #splash .sp-pane::after { content: ""; position: absolute; inset: 0; background: rgba(10,10,20,.38); } }
-#splash .p1 { box-shadow: inset -1px 0 0 rgba(255,255,255,0); }
-#splash .sp-seam { position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; margin-left: -1.5px; background: #fff; box-shadow: 0 0 18px 4px rgba(255,255,255,.85);
-  transform: scaleY(0); opacity: 0; animation: seam .45s .75s cubic-bezier(.3,0,.2,1) forwards; }
-@keyframes seam { to { transform: scaleY(1); opacity: 1; } }
-#splash.open .sp-seam { opacity: 0; transition: opacity .25s ease; }
+/* opening animation: two coloured glass panes (like the Safe Play lock) over the app, with the logo sealed in the middle;
+   then the panes slide away to opposite corners */
+#splash .sp-pane { position: absolute; inset: 0; -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6);
+  background: linear-gradient(135deg, rgba(255,149,0,.42), rgba(175,82,222,.36) 38%, rgba(0,122,255,.40) 70%, rgba(52,199,89,.38)), rgba(255,255,255,.55);
+  transition: transform .75s cubic-bezier(.65,0,.3,1); }
+:root[data-theme="dark"] #splash .sp-pane { background: linear-gradient(135deg, rgba(255,149,0,.34), rgba(175,82,222,.30) 38%, rgba(0,122,255,.34) 70%, rgba(52,199,89,.30)), rgba(18,18,24,.72); }
+@media (prefers-color-scheme: dark) { :root[data-theme="auto"] #splash .sp-pane { background: linear-gradient(135deg, rgba(255,149,0,.34), rgba(175,82,222,.30) 38%, rgba(0,122,255,.34) 70%, rgba(52,199,89,.30)), rgba(18,18,24,.72); } }
+#splash .p1 { clip-path: polygon(0 0, 100% 0, 0 100%); }
+#splash .p2 { clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+#splash .p1::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom right, transparent calc(50% - 2px), rgba(255,255,255,.95) 50%, transparent calc(50% + 2px)); }
 #splash .sp-in { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; transition: opacity .35s ease, transform .45s ease; }
 #splash .sp-logo { position: relative; width: 108px; height: 108px; padding: 13px; border-radius: 30px; background: rgba(255,255,255,.92); box-shadow: 0 18px 50px rgba(0,0,0,.18); display: grid; grid-template-columns: 1fr 1fr; gap: 6px; animation: splogo .55s .05s cubic-bezier(.17,1.4,.4,1) both; }
 @keyframes splogo { from { transform: scale(.4) rotate(-10deg); opacity: 0; } }
@@ -389,8 +384,8 @@ svg.medal.locked { opacity: .75; }
 #splash .sp-ring.r2 { animation-delay: .8s; }
 #splash .sp-word { font-size: 30px; font-weight: 800; letter-spacing: -.01em; color: #fff; text-shadow: 0 2px 14px rgba(0,0,0,.25); }
 #splash .sp-word span { display: inline-block; opacity: 0; transform: translateY(8px); animation: rise .35s ease forwards; animation-delay: calc(.45s + var(--i) * .04s); }
-#splash.open .p1 { transform: translateX(-101%); }
-#splash.open .p2 { transform: translateX(101%); }
+#splash.open .p1 { transform: translate(-100%, -100%); }
+#splash.open .p2 { transform: translate(100%, 100%); }
 #splash.open .sp-in { opacity: 0; transform: scale(1.15); }
 @keyframes sptile { to { transform: none; } }
 @keyframes ring { 0% { opacity: .9; transform: scale(.9); } to { opacity: 0; transform: scale(1.5); } }
@@ -577,3 +572,8 @@ html.lessmo #splash, html.lessmo #glass { display: none !important; }
 @media (max-width: 430px) { #game .bar .icon-btn { width: 34px; height: 34px; } #game .bar .bar-r { gap: 4px; } }
 @media (max-width: 380px) { #game .bar .icon-btn { width: 33px; height: 33px; } #game .bar .bar-r { gap: 3px; } .title-btn strong { padding: 0 15px; } .title-btn strong .chev { width: 13px; height: 13px; } }
 @media (max-width: 330px) { #game .bar .icon-btn { width: 32px; height: 32px; } #game .bar .bar-r { gap: 2px; } .title-btn strong { padding: 0 13px; font-size: 15px; } }
+
+/* ready mixes: the one playing is highlighted */
+.amb-presets button.on { background: var(--accent); color: #fff; box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 40%, transparent); }
+.amb-presets button.on svg.ic { color: #fff; }
+.restore-link { display: block; margin: 10px auto 0; font-size: 14px; color: var(--accent); background: none; padding: 6px 8px; }

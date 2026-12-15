@@ -82,8 +82,8 @@
     function bank(kind) { return { n: CFG[kind].max, since: 0, given: 0 }; }
     function defaults() {
       return { v: 2, name: DEMO ? 'Guest' : '', badges: [],
-        settings: { sound: true, haptics: true, theme: 'auto', numbers: false, card: 'paper', splash: true, lessmo: false, tips: true, limitH: 3, safe: false, safeAnim: true, safeBreak: 10, frequent: false, safeOpen: false, amb: {}, ambMute: false, ambSaved: false }, games: {}, solved: 0,
-        banks: { hints: bank('hints'), peeks: bank('peeks'), solves: bank('solves') }, inst: { n: 0, at: 0 }, stats: { time: 0, stars: 0, hints: 0, days: 0, streak: 0, best: 0, last: '' }, seen: 0, made: Date.now(), hist: {}, seenTw: [] };
+        settings: { sound: true, haptics: true, theme: 'auto', numbers: false, card: 'paper', splash: true, lessmo: false, tips: true, limitH: 3, backup: false, safe: false, safeAnim: true, safeBreak: 30, frequent: false, safeOpen: false, amb: {}, ambMute: false, ambSaved: false }, games: {}, solved: 0,
+        banks: { hints: bank('hints'), peeks: bank('peeks'), solves: bank('solves') }, inst: { n: 0, at: 0 }, stats: { time: 0, stars: 0, hints: 0, days: 0, streak: 0, best: 0, last: '' }, seen: 0, made: Date.now(), hist: {}, seenTw: [], mig: 1, bk: { ask: 0, at: 0 } };
     }
     function int(v, lo, hi, d) { v = Math.floor(Number(v)); if (!isFinite(v)) return d; return Math.max(lo, Math.min(hi, v)); }
     function cleanGame(s) {
@@ -129,7 +129,11 @@
       if (typeof d.name === 'string') out.name = d.name.replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 20);
       if (d.settings && typeof d.settings === 'object') for (k in out.settings) if (typeof d.settings[k] === typeof out.settings[k]) out.settings[k] = d.settings[k];
       if (['auto', 'light', 'dark'].indexOf(out.settings.theme) < 0) out.settings.theme = 'auto';
-      if ([10, 15, 20, 30].indexOf(out.settings.safeBreak) < 0) out.settings.safeBreak = 10;
+      if ([10, 15, 20, 30].indexOf(out.settings.safeBreak) < 0) out.settings.safeBreak = 30;
+      // 1.2.0 r5: the Safe Play break default became 30 minutes (once, for saves that still had the old default)
+      out.bk = { ask: d.bk && typeof d.bk === 'object' ? int(d.bk.ask, 0, 99, 0) : 0, at: d.bk && typeof d.bk === 'object' ? int(d.bk.at, 0, 9e15, 0) : 0 };
+      out.mig = int(d.mig, 0, 99, 0);
+      if (out.mig < 1) { if (d.settings && d.settings.safeBreak === 10) out.settings.safeBreak = 30; out.mig = 1; }
       if ([1, 2, 3, 4, 5].indexOf(out.settings.limitH) < 0) out.settings.limitH = 3;
       var amb = {}, ia = d.settings && d.settings.amb;
       var SND = window.TTSounds, okIds = SND ? SND.ids() : [], oldIds = SND ? SND.OLD : {};
@@ -1628,9 +1632,10 @@
     var rec = recordOf(g, l), bits = [];
     if (rec && rec.s === stars) {
       if (id === 'roll' && rec.o && rec.c < rec.o) bits.push('the ball got ' + rec.c + ' of ' + rec.o + ' stars');
-      if (rec.h) bits.push(rec.h + ' hint' + (rec.h === 1 ? '' : 's') + ' or Solve used');
+      if (rec.v) bits.push('Solve used' + (rec.v > 1 ? ' ' + rec.v + ' times' : ''));
+      else if (rec.v == null && rec.h) bits.push(rec.h + ' hint' + (rec.h === 1 ? '' : 's') + ' used (before hints became free)');
     }
-    var txt = bits.length ? bits.join(' · ') : (id === 'roll' ? 'stars were missed or help was used' : 'help was used (a hint or Solve)');
+    var txt = bits.length ? bits.join(' · ') : (id === 'roll' ? 'stars were missed or Solve was used' : 'Solve was used');
     return ico('info') + ' Why ' + starStr(stars) + ': ' + txt + '. Replay for ★★★';
   }
   // today's play time, the games, and a few kind tips (from the warning on Home or next to the level)
@@ -1648,8 +1653,9 @@
     },
     close: function () { $('#modal-time').hidden = true; }
   };
-  function starsFor(id, info, hints) {
-    var cap = Math.max(1, 3 - (hints || 0));                      // no hints ★★★ · 1 hint ★★ · more ★
+  // Hints and peeks are free: only Solve (it does part of the puzzle for you) costs a star — once ★★, more ★
+  function starsFor(id, info, solves) {
+    var cap = Math.max(1, 3 - (solves || 0));
     if (id === 'roll' && info.of) return Math.min(cap, Math.round(3 * (info.stars || 0) / info.of));   // Roll: stars you rolled over
     return cap;
   }
@@ -1745,7 +1751,7 @@
   /* ================= PLAY (game screen) ================= */
   var screen = 'home', sheetOpen = null;
   var Play = {
-    id: null, L: null, ctrl: null, level: 1, mode: 'play', moves: 0, time: 0, hints: 0, won: false, stack: [], token: null, saveT: 0, winT: 0, skipArm: 0, skipping: false, skipT: 0,
+    id: null, L: null, ctrl: null, level: 1, mode: 'play', moves: 0, time: 0, hints: 0, solves: 0, won: false, stack: [], token: null, saveT: 0, winT: 0, skipArm: 0, skipping: false, skipT: 0,
     open: function (id, level, mode) {
       if (!D().name) { Name.ask(function () { Play.open(id, level, mode); }); return; }
       if (Limits.locked) { Limits.onOpen(); return; }
@@ -1763,12 +1769,12 @@
       if (mode === 'play') g.level = level;
       var sv = g.save, saved = null;
       if (sv && sv.level === level && (sv.mode || 'play') === mode && mode !== 'view') saved = sv;
-      this.moves = saved ? (saved.moves | 0) : 0; this.time = saved ? (saved.time | 0) : 0; this.hints = saved ? (saved.hints | 0) : 0;
+      this.moves = saved ? (saved.moves | 0) : 0; this.time = saved ? (saved.time | 0) : 0; this.hints = saved ? (saved.hints | 0) : 0; this.solves = saved ? (saved.solves | 0) : 0;
       var token = {}; this.token = token;
       var api = makeApi(token, id), rec = recordOf(g, level), opt = { done: mode === 'view' };
       var data = mode === 'view' ? (rec && rec.st) : (saved && saved.data);
       try { this.ctrl = CTRL[id](L, data, api, opt); }
-      catch (e) { if (saved) g.save = null; this.moves = this.time = this.hints = 0; this.ctrl = CTRL[id](L, null, api, opt); }
+      catch (e) { if (saved) g.save = null; this.moves = this.time = this.hints = this.solves = 0; this.ctrl = CTRL[id](L, null, api, opt); }
       this.won = mode === 'view';
       Store.save(); Coach.reset();
       $('#g-name').textContent = GAMES[id].name + (mode === 'replay' ? ' · Replay' : '');
@@ -1797,7 +1803,7 @@
       clearTimeout(this.saveT);
       if (!this.ctrl || this.won || this.skipping || this.mode === 'view' || !this.id) return;
       var g = Store.g(this.id);
-      try { g.save = { level: this.level, mode: this.mode, moves: this.moves, time: this.time, hints: this.hints, data: this.ctrl.serialize() }; } catch (e) { g.save = null; }
+      try { g.save = { level: this.level, mode: this.mode, moves: this.moves, time: this.time, hints: this.hints, solves: this.solves, data: this.ctrl.serialize() }; } catch (e) { g.save = null; }
       Store.save();
     },
     stats: function () {
@@ -1834,7 +1840,7 @@
       if (!this.ctrl || this.won || this.ctrl.busy || this.skipping) return;
       if (Safe.block()) return;
       if (!Bank.use(kind)) { Offer.show(kind); return; }
-      if (fn()) { this.hints++; D().stats.hints++; Sfx.play('hint'); this.persist(); this.stats(); requestDraw(); Store.save(); }
+      if (fn()) { this.hints++; if (kind === 'solves') this.solves++; D().stats.hints++; Sfx.play('hint'); this.persist(); this.stats(); requestDraw(); Store.save(); }
       else Bank.refund(kind);
       this.tools();
     },
@@ -1877,9 +1883,9 @@
         this.skipping = false; document.documentElement.classList.remove('skipping');
         out.badges = Badges.check();
       } else {   // (in the website demo this only lives in memory)
-        var stars = starsFor(this.id, info, this.hints), had = lv < g.max ? starOf(g, lv) : -1;
+        var stars = starsFor(this.id, info, this.solves), had = lv < g.max ? starOf(g, lv) : -1;
         out.stars = stars; out.oldStars = had;
-        var rec = { l: lv, m: this.moves, t: this.time, h: this.hints, s: stars, st: null };
+        var rec = { l: lv, m: this.moves, t: this.time, h: this.hints, v: this.solves, s: stars, st: null };
         if (this.id === 'roll' && info.of) { rec.c = info.stars || 0; rec.o = info.of; }   // to explain missing stars later
         Today.solved(this.id);
         try { rec.st = this.ctrl.serialize(); } catch (e) {}
@@ -1897,7 +1903,7 @@
           g.max = Math.min(E.MAX_LEVEL, lv + 1);
           if (g.solvedN % CFG.skipEvery === 0) { g.skips++; g.earned++; out.earned = true; }
           var bk = Math.ceil(lv / B) - 1; while (g.bt.length <= bk && g.bt.length < 40000) g.bt.push([0, 0]);
-          if (g.bt[bk]) { g.bt[bk][0] += this.time; g.bt[bk][1] += this.hints; }
+          if (g.bt[bk]) { g.bt[bk][0] += this.time; g.bt[bk][1] += this.solves; }   // (hints are free: only Solve counts against Diamond)
           st.stars += stars; st.time += this.time;
           var t = today();
           if (st.last !== t) { st.streak = st.last === today(-1) ? st.streak + 1 : 1; st.days++; st.last = t; st.best = Math.max(st.best, st.streak); }
@@ -1906,7 +1912,7 @@
         if (g.save && g.save.level === lv) g.save = null;
         out.badges = Badges.check();
       }
-      Store.save();
+      Store.save(); Backup.later();
       Sfx.play('win'); buzz([12, 50, 12]);
       this.stats(); requestDraw();
       this.winT = setTimeout(function () { if (self.token === token && self.won) { showWin(out); FX.burst(); } }, info.delay || (this.id === 'slide' ? 950 : 600));
@@ -1994,7 +2000,7 @@
       if (Safe.block()) return;
       var g = Play.id && Store.g(Play.id), msg, w;
       if (kind === 'skips') msg = 'You earn a skip every ' + CFG.skipEvery + ' levels you solve' + (g ? ' — ' + (CFG.skipEvery - g.solvedN % CFG.skipEvery) + ' to go.' : '.');
-      else if (kind === 'stars') msg = 'Replay level ' + ctx.level + ' without hints to earn ★★★.';
+      else if (kind === 'stars') msg = 'Replay level ' + ctx.level + ' without Solve to earn ★★★.';
       else if (kind === 'credit') msg = 'Play ' + GAMES[ctx.id].name + ' levels to move your badge closer.';
       else { w = Bank.wait(kind); msg = w ? 'Next free ' + BANKNAME[kind] + ' in ' + fmtWait(w) + '.' : 'Use up all ' + CFG[kind].max + ' and they refill: the first after ' + CFG[kind].firstMinutes + ' min, then one every ' + CFG[kind].nextMinutes + ' min.'; }
       if (!Ads || !Ads.canReward()) { toast(msg, kind === 'skips' ? '⏭' : kind === 'stars' ? '⭐' : kind === 'credit' ? '🏅' : kind === 'solves' ? '🪄' : '⏳', 3400); return; }
@@ -2463,7 +2469,7 @@
     if (out.first && D().stats.streak > 1) chips += '<span class="chip">' + ico('flame') + ' ' + D().stats.streak + '-day streak</span>';
     $('#win-chips').innerHTML = chips;
     if (!out.skipped) {
-      st = '<div><b class="stars pop3">' + starStr(DEMO ? starsFor(Play.id, info, Play.hints) : out.stars).split('').map(function (c, i) { return '<i style="--d:' + (0.35 + i * 0.14) + 's"' + (c === '☆' ? ' class="off"' : '') + '>' + c + '</i>'; }).join('') + '</b><span>Stars</span></div><div><b>' + Play.moves + '</b><span>Moves</span></div><div><b>' + fmtTime(Play.time) + '</b><span>Time</span></div>';
+      st = '<div><b class="stars pop3">' + starStr(DEMO ? starsFor(Play.id, info, Play.solves) : out.stars).split('').map(function (c, i) { return '<i style="--d:' + (0.35 + i * 0.14) + 's"' + (c === '☆' ? ' class="off"' : '') + '>' + c + '</i>'; }).join('') + '</b><span>Stars</span></div><div><b>' + Play.moves + '</b><span>Moves</span></div><div><b>' + fmtTime(Play.time) + '</b><span>Time</span></div>';
       if (Play.hints) st += '<div><b>' + Play.hints + '</b><span>Hints</span></div>';
     }
     $('#win-stats').innerHTML = st;
@@ -2485,7 +2491,7 @@
   });
   $('#win-replay').addEventListener('click', function () { if (sheetOpen !== 'sheet-win') return; closeSheet(true); Play.open(Play.id, Play.level, 'replay'); });
   $('#win-share').addEventListener('click', function () { if (Safe.block()) return; shareLevel(true); });
-  $('#win-home').addEventListener('click', function () { if (sheetOpen !== 'sheet-win') return; closeSheet(true); goBack(); setTimeout(function () { InstallAsk.maybe(); }, 700); });
+  $('#win-home').addEventListener('click', function () { if (sheetOpen !== 'sheet-win') return; closeSheet(true); goBack(); setTimeout(function () { if (!(!/[?&]noinvite=1/.test(location.search) && Backup.maybeAsk())) InstallAsk.maybe(); }, 700); });
   $('#win-get').addEventListener('click', function () {
     try { if (parent !== window) { parent.postMessage({ tiletile: 'get' }, '*'); return; } } catch (e) {}
     location.href = CFG.downloadUrl;
@@ -2661,7 +2667,7 @@
     $('#bd-next').innerHTML = html;
     var top5 = Badges.sorted().slice(0, 5).map(function (b) { return b.g + b.k; });
     var list = d.badges.slice().sort(function (a, b) { return (b.at - a.at) || (b.k - a.k); }).slice(0, 150).map(function (b) {
-      return '<div class="bd-item">' + medalSVG(b) + '<div><b>' + esc(Badges.name(b)) + (top5.indexOf(b.g + b.k) >= 0 ? ' <span class="top">TOP 5</span>' : '') + '</b><p>' + GAMES[b.g].name + ' · after level ' + b.k * B + ' · ' + fmtDate(b.at) + '</p><p class="muted">' + TIER[Badges.tier(b)][2] + ' · ★ ' + b.sp + '% · avg ' + fmtTime(b.t) + ' a level · ' + b.h + ' hint' + (b.h === 1 ? '' : 's') + '</p></div></div>';
+      return '<div class="bd-item">' + medalSVG(b) + '<div><b>' + esc(Badges.name(b)) + (top5.indexOf(b.g + b.k) >= 0 ? ' <span class="top">TOP 5</span>' : '') + '</b><p>' + GAMES[b.g].name + ' · after level ' + b.k * B + ' · ' + fmtDate(b.at) + '</p><p class="muted">' + TIER[Badges.tier(b)][2] + ' · ★ ' + b.sp + '% · avg ' + fmtTime(b.t) + ' a level · ' + (b.h ? 'Solve used ' + b.h + '×' : 'no Solve') + '</p></div></div>';
     }).join('');
     if (d.badges.length > 150) list += '<p class="group-note center">…and ' + (d.badges.length - 150) + ' earlier badges. Every one counts on your score card.</p>';
     $('#bd-list').innerHTML = list || '<p class="group-note center">No badges yet. Finish 25 levels of any game with ★★★ to earn your first one.</p>';
@@ -2766,6 +2772,8 @@
     $('#set-safe').checked = Safe.on; $('#set-safeanim').checked = s.safeAnim; $('#set-frequent').checked = s.frequent; $('#set-splash').checked = s.splash; $('#set-lessmo').checked = s.lessmo;
     Array.prototype.forEach.call(document.querySelectorAll('#set-safebreak button'), function (b) { b.classList.toggle('on', +b.getAttribute('data-v') === s.safeBreak); });
     Array.prototype.forEach.call(document.querySelectorAll('#set-limit button'), function (b) { b.classList.toggle('on', +b.getAttribute('data-v') === s.limitH); });
+    $('#bk-group').hidden = !Backup.kind(); $('#set-backup').checked = Backup.on();
+    $('#bk-where').textContent = Backup.kind() ? Backup.where() + (Backup.on() && D().bk.at ? ' · saved ' + new Date(D().bk.at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '') : '';
     $('#set-tips').checked = s.tips;
     $('#safe-note').textContent = 'A calm, locked mode: only the puzzles work — no hints, skips, sharing, ads or settings. Back needs 4 taps, and a short break comes every ' + s.safeBreak + ' minutes. Turning it off asks a quick question. Handy when you lend your phone, too.';
     Amb.btn();
@@ -2814,7 +2822,7 @@
     if (Safe.on) return;
     var label = this.querySelector('span');
     if (!resetArm) { resetArm = true; label.textContent = 'Tap again to erase all progress'; clearTimeout(resetT); resetT = setTimeout(function () { resetArm = false; label.textContent = 'Reset all progress'; }, 3500); return; }
-    resetArm = false; Store.reset(); renderSettings(); renderHome(); toast('Progress reset');
+    resetArm = false; Store.reset(); Backup.now(); renderSettings(); renderHome(); toast('Progress reset');
   });
   // export / import
   $('#btn-export').addEventListener('click', function () {
@@ -2838,12 +2846,126 @@
     if (f.size > 2000000) { toast('That file is too big to be a Tile Tile save'); return; }
     var rd = new FileReader();
     rd.onload = function () {
-      try { Store.importText(rd.result); applyTheme(); renderSettings(); renderHome(); toast('Progress imported. Welcome back, ' + D().name + '!', '✅', 3200); }
+      try { Store.importText(rd.result); $('#modal-name').hidden = true; applyTheme(); renderSettings(); renderHome(); Backup.later(); toast('Progress imported. Welcome back, ' + D().name + '!', '✅', 3200); }
       catch (e) { toast('That file isn\'t a Tile Tile save, or it was changed', '⚠️', 3500); }
     };
     rd.onerror = function () { toast('Could not read that file'); };
     rd.readAsText(f);
   });
+
+  /* ---- Safe copy: after 100 puzzles, ask to keep a copy of the progress on the device itself ----
+     Desktop apps (Windows, Mac, Linux): a file in Documents/Tile Tile (Mac: ~/Library/Application Support/Tile Tile Backup).
+       It stays when the app is removed, and a new install loads it by itself.
+     Android / iPhone apps: a file in Documents/TileTile (Android) or the app's Documents (iPhone). On Android the app is also
+       in Android's own backup (Google), which brings the progress back by itself when the app is installed again.
+       After a reinstall Android won't let the app read the old file on its own, so "Restore your progress" opens it in one tap.
+     Website: browsers can't do this — you get a backup file to save instead (Settings → Export). */
+  var Backup = {
+    FILE: 'TileTile-progress.tiletile', ASK_AT: [100, 300, 1000], t: 0,
+    kind: function () {
+      if (window.ttDesktop && window.ttDesktop.backup && typeof window.ttDesktop.backup.write === 'function') return 'desktop';
+      var Fs = NATIVE && !IOS && plugin('Filesystem');
+      if (Fs && typeof Fs.writeFile === 'function' && typeof Fs.readFile === 'function') return 'native';   // (iPhone: the app's own folder goes with the app, so iPhone saves a file to Files / iCloud Drive instead)
+      return '';
+    },
+    where: function () {
+      var k = this.kind();
+      if (k === 'desktop') return window.ttDesktop.platform === 'darwin' ? 'Application Support › Tile Tile Backup' : 'Documents › Tile Tile';
+      if (k === 'native') return 'Documents › TileTile';
+      return '';
+    },
+    write: function (txt) {
+      var k = this.kind(); if (!k) return Promise.reject(new Error('none'));
+      try {
+      if (k === 'desktop') return Promise.resolve(window.ttDesktop.backup.write(txt)).then(function (ok) { if (!ok) throw new Error('write'); });
+      var Fs = plugin('Filesystem');
+      return Promise.resolve(Fs.writeFile({ path: 'TileTile/' + this.FILE, data: txt, directory: 'DOCUMENTS', encoding: 'utf8', recursive: true }));
+      } catch (e) { return Promise.reject(e); }
+    },
+    read: function () {
+      var k = this.kind();
+      try {
+        if (k === 'desktop') return Promise.resolve(window.ttDesktop.backup.read()).then(function (s) { return typeof s === 'string' ? s : ''; });
+        if (k === 'native') return Promise.resolve(plugin('Filesystem').readFile({ path: 'TileTile/' + this.FILE, directory: 'DOCUMENTS', encoding: 'utf8' })).then(function (r) { return (r && typeof r.data === 'string') ? r.data : ''; });
+      } catch (e) { return Promise.reject(e); }
+      return Promise.resolve('');
+    },
+    // Android 9–10 need the storage permission to write in Documents (newer phones don't ask)
+    permit: function () {
+      var Fs = plugin('Filesystem');
+      if (this.kind() !== 'native' || !Fs || !Fs.checkPermissions) return Promise.resolve(true);
+      return Fs.checkPermissions().then(function (p) {
+        if (!p || p.publicStorage === 'granted') return true;
+        return Fs.requestPermissions().then(function (q) { return !q || q.publicStorage === 'granted'; });
+      }).catch(function () { return true; });
+    },
+    on: function () { return !!this.kind() && !!D().settings.backup; },
+    now: function () {
+      clearTimeout(this.t); if (!this.on() || DEMO) return Promise.resolve(false);
+      return this.write(Store.exportText()).then(function () { D().bk.at = Date.now(); Store.save(); return true; }).catch(function () { return false; });
+    },
+    later: function () { var self = this; clearTimeout(this.t); if (this.on()) this.t = setTimeout(function () { self.now(); }, 2500); },
+    // the question comes once you've solved 100 puzzles (and again at 300 and 1,000 if you said "Not now")
+    maybeAsk: function () {
+      var d = D(), n = d.bk.ask;
+      if (DEMO || Safe.on || d.settings.backup || n >= this.ASK_AT.length || d.solved < this.ASK_AT[n]) return false;
+      if (Limits.modal || sheetOpen || modalOpen() || screen !== 'home') return false;
+      var k = this.kind();
+      $('#bk-text').textContent = k
+        ? 'You\'ve solved ' + d.solved + ' puzzles, ' + (d.name || 'friend') + '! Allow Tile Tile to keep a copy of your progress on this ' + (k === 'desktop' ? 'computer' : 'device') + ' (' + this.where() + '). If the app is ever removed and installed again, your progress comes back.'
+        : 'You\'ve solved ' + d.solved + ' puzzles, ' + (d.name || 'friend') + '! ' + (NATIVE ? 'Save a copy of your progress to Files or iCloud Drive, so it comes back even if the app is removed' : 'Your progress lives in this browser. Save a backup file now, so clearing the browser never loses it') + ' (later: Settings → Export progress).';
+      $('#bk-allow').textContent = k ? 'Allow' : 'Save backup file';
+      $('#modal-backup').hidden = false; blurAll();
+      return true;
+    },
+    answer: function (yes) {
+      var d = D(), self = this; d.bk.ask = Math.max(d.bk.ask + 1, this.ASK_AT.filter(function (a) { return d.solved >= a; }).length);
+      $('#modal-backup').hidden = true; Store.save();
+      if (!yes) { if (d.bk.ask < this.ASK_AT.length) toast('No problem — you can turn it on any time in Settings.', 'ℹ️', 3000); return; }
+      if (!this.kind()) { $('#btn-export').click(); return; }
+      this.permit().then(function (ok) {
+        if (!ok) { toast('Storage access was not allowed — you can use Settings → Export progress instead.', '⚠️', 4200); return; }
+        d.settings.backup = true; Store.save();
+        self.now().then(function (done) {
+          if (done) toast('Done! Your progress is kept safe on this device.', '✅', 3400);
+          else { d.settings.backup = false; Store.save(); toast('Could not save here — use Settings → Export progress instead.', '⚠️', 4200); }
+          renderSettings();
+        });
+      });
+    },
+    // a fresh install (no progress yet) quietly looks for a safe copy and loads it
+    restoreOnStart: function () {
+      var self = this;
+      try {
+        if (DEMO || !this.kind() || D().solved > 0) return;
+        this.read().then(function (txt) { if (txt) self.load(txt, true); }).catch(function () {});
+      } catch (e) {}
+    },
+    load: function (txt, quiet) {
+      var before = Store.exportText();
+      try { Store.importText(txt); } catch (e) { if (!quiet) toast('That file isn\'t a Tile Tile save, or it was changed', '⚠️', 3500); return false; }
+      if (D().solved <= 0) { try { Store.importText(before); } catch (e) {} if (!quiet) toast('That copy has no progress in it yet.'); return false; }
+      $('#modal-name').hidden = true; applyTheme(); applyMotion(); renderSettings(); renderHome(); Amb.btn(); Safe.apply();
+      toast('Welcome back, ' + (D().name || 'friend') + '! Your progress is back — ' + D().solved + ' puzzles solved.', '✅', 4200);
+      return true;
+    }
+  };
+  $('#bk-allow').addEventListener('click', function () { Backup.answer(true); });
+  $('#bk-later').addEventListener('click', function () { Backup.answer(false); });
+  $('#set-backup').addEventListener('change', function () {
+    var on = this.checked, el = this;
+    if (!on) { D().settings.backup = false; Store.save(); renderSettings(); return; }
+    Backup.permit().then(function (ok) {
+      if (!ok) { el.checked = false; toast('Storage access was not allowed.', '⚠️'); return; }
+      D().settings.backup = true; Store.save();
+      Backup.now().then(function (done) { if (!done) { D().settings.backup = false; Store.save(); toast('Could not save on this device.', '⚠️'); } renderSettings(); });
+    });
+  });
+  // "Played before? Restore your progress" on the welcome card: the safe copy if there is one, otherwise pick a file
+  $('#name-restore').addEventListener('click', function () {
+    Backup.read().then(function (txt) { if (!txt || !Backup.load(txt)) $('#import-input').click(); }).catch(function () { $('#import-input').click(); });
+  });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) Backup.now(); });
 
   /* ---- Install ---- */
   var deferredPrompt = null;
@@ -2878,7 +3000,7 @@
     maybe: function () {
       var d = D(), i = d.inst;
       if (!this.can() || this.shown || this.session < 2 || d.solved < 3 || i.n >= 4 || (i.n && d.solved - i.at < 15)) return;
-      if (Limits.modal || sheetOpen || !$('#modal-name').hidden || !$('#modal-locked').hidden || !$('#modal-gate').hidden) return;
+      if (Limits.modal || sheetOpen || modalOpen()) return;
       this.show();
     },
     show: function () {
@@ -2920,13 +3042,16 @@
   if (D().settings.safe) window.__relayNotice = true;   // no pop-ups in Safe Play
   Bank.refresh('hints'); Bank.refresh('peeks'); Bank.refresh('solves'); Store.save();
   Safe.apply(); Amb.btn();
+  Backup.restoreOnStart();
+  var NOPOP = /[?&]noinvite=1/.test(location.search);   // (automated checks: no pop-ups by themselves)
+  setTimeout(function () { if (!NOPOP) Backup.maybeAsk(); }, 3500);
   // opening animation (like Tune Tune): the logo pops, then the screen opens from the middle
   (function () {
     var sp = $('#splash'); if (!sp) return;
     var off = DEMO || !D().settings.splash || lessMotion() || /[?&]nosplash=1/.test(location.search);   // (nosplash: for automated checks)
     if (off) { sp.remove(); return; }
-    setTimeout(function () { sp.classList.add('open'); }, 1250);
-    setTimeout(function () { sp.remove(); }, 2050);
+    setTimeout(function () { sp.classList.add('open'); }, 1150);
+    setTimeout(function () { sp.remove(); }, 2000);
   })();
   if (Ads) { try { Ads.init(CFG.ads, { pause: function (on) { Pause.ad = !!on; }, home: $('#ad-home') }); Ads.screen(Safe.on ? 'safe' : 'home'); } catch (e) { Ads = null; } }
   if (Store.tampered()) setTimeout(function () { toast('Your saved progress looked changed, so it was reset to keep things fair.', '⚠️', 4500); }, 800);
@@ -2952,7 +3077,7 @@
   }
   if (DEBUG) {
     window.TT = {
-      Store: Store, Play: Play, Limits: Limits, Today: Today, Stats: Stats, World: World, TimeInfo: TimeInfo, renderHome: renderHome, Engine: E, Bank: Bank, CFG: CFG, InstallAsk: InstallAsk, makePicture: makePicture, sceneOf: sceneOf, Rotate: Rotate, installUrl: installUrl, Badges: Badges, Safe: Safe, Gate: Gate, Amb: Amb, starOf: starOf, setStar: setStar, appLink: appLink,
+      Store: Store, Play: Play, Limits: Limits, Backup: Backup, Today: Today, Stats: Stats, World: World, TimeInfo: TimeInfo, renderHome: renderHome, Engine: E, Bank: Bank, CFG: CFG, InstallAsk: InstallAsk, makePicture: makePicture, sceneOf: sceneOf, Rotate: Rotate, installUrl: installUrl, Badges: Badges, Safe: Safe, Gate: Gate, Amb: Amb, starOf: starOf, setStar: setStar, appLink: appLink,
       solve: function () { if (Play.ctrl) Play.ctrl.debugSolve(); },
       open: function (id, l, mode) { var g = Store.g(id); if (l > g.max) { g.max = l; g.solvedN = Math.max(g.solvedN, l - 1 - g.used); } Play.open(id, l, mode); },
       tick: function (n) { for (var i = 0; i < n; i++) { Limits.checkDay(); if (Limits.kidCounting()) { Limits.kidTick(); Today.add(Play.id); } else if (Limits.counting()) { Today.add(Play.id); Limits.tick(); Play.time++; Coach.check(Play.time); } } Play.stats(); },

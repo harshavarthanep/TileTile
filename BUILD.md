@@ -33,6 +33,11 @@ The download website links to `releases/latest`, so it always offers the newest 
 - Everything for the listing — texts, data safety, content rating, target audience, release steps — is in
   **STORE-LISTING.md**, and the images are in **TileTile-Store-Assets.zip**.
 - Inside the Play app, the score-card QR code and shared links open your Play Store page (`storeUrl` in `config.js`).
+- Progress backup (checked against Google Play rules): the build turns on Android's own backup (Google) with small
+  rules files, and adds only the normal storage permission for Android 9–10 (`maxSdkVersion 29`). It does NOT use
+  "All files access" (MANAGE_EXTERNAL_STORAGE), which Google Play does not allow for games — so the same APK/AAB is
+  safe for Play. In Play Console → Data safety nothing changes: the progress stays on the phone and in the user's own
+  Android backup.
 
 ## 5. iPhone / iPad (App Store) — needs a Mac with Xcode and a paid Apple developer account
 1. On the Mac: install Node.js and Xcode, download this repo, open Terminal in it.

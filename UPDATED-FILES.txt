@@ -1,17 +1,15 @@
 Tile Tile 1.2.0 — updated files (NoAds version)
 Copy these into your repo, keeping the same folders, and replace the old ones.
-Nothing else changes. Then rebuild the apps.
+(desktop/preload.js is a NEW file.) Nothing else changes. Then run Actions → Build apps.
 
+  BUILD.md
   README.md
   STORE-LISTING.md
   app.js
-  download/media/shot-connect.jpg
-  download/media/shot-home.jpg
-  download/media/shot-loop.jpg
-  download/media/shot-roll.jpg
-  download/media/shot-slide.jpg
-  engine.js
-  icons.js
+  desktop/main.js
+  desktop/preload.js
   index.html
+  privacy.html
+  scripts/android-setup.js
   styles.css
   sw.js

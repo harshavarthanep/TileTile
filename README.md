@@ -46,7 +46,7 @@ See **STORE-LISTING.md** (all texts to copy and paste, data-safety and age-ratin
 - **Refills**: hints and Slide peeks come back only when all 5 are used — the first after 4 min, then every 6 min
   (ads version: 5 / 10 min). Solve comes back when all 4 are used — the first after 10 min, then every 15 min. They refill
   even while the app is closed; changing the clock doesn't cheat it. Ads version: a short video gives one straight away.
-- **Stars on every level** (★★★ no help, ★★ one hint or Solve, ★ more; Roll = stars collected), kept for every level so you can
+- **Stars on every level** (★★★ unless you use Solve — hints and peeks are free; ★★ with one Solve, ★ more; Roll = stars collected), kept for every level so you can
   replay any level with fewer stars. Finished levels open finished with **Replay**; your record only changes when you do better.
 - **Skip** (1 per 5 solved levels per game; tap twice): the level solves itself on screen, then the Solved card shows.
 - **Badges** every 25 levels per game (needs 92% of the stars). From level 50 the other games must keep up (at most 25 levels
@@ -59,7 +59,7 @@ See **STORE-LISTING.md** (all texts to copy and paste, data-safety and age-ratin
   Kept soft and loudness-matched (with a limiter) so they're easy on ears and small speakers. Each downloads the first
   time it's played and then works offline ("Save all sounds for offline" does all at once). Sources: CC0 and Pixabay
   Content License recordings via the open-source Moodist project (no credit required; credited anyway in the app).
-- **Safe Play** (a locked, puzzles-only mode for anyone — handy when you lend your phone): back needs 4 taps, a break every 10 min (10/15/20/30), and a quick
+- **Safe Play** (a locked, puzzles-only mode for anyone — handy when you lend your phone): back needs 4 taps, a break every 30 min (or 10/15/20), and a quick
   question to turn it off. A glass animation closes over the screen when it turns on (can be turned off).
 - **Breaks**: reminders at 90, 120 and 150 min (frequent breaks: also 30 and 60).
 - **Daily play limit** (Settings: 1–5 hours, default 3): counted over the whole day. When it's reached the puzzles pause once.
@@ -81,11 +81,23 @@ See **STORE-LISTING.md** (all texts to copy and paste, data-safety and age-ratin
   more art pieces in Slide. Checked: thousands of levels in every game, up to level 999,999,999, are all different and solvable.
 - **Tips when stuck** can be turned off (Settings).
 - **Nature sounds**: tap a ready mix (Rainy night, Forest …) to play it, tap it again to stop. The playing mix is highlighted.
-- **Stars**: a finished level with fewer than ★★★ says why (hints or Solve used, or stars the ball missed in Roll).
+- **Stars**: a finished level with fewer than ★★★ says why (Solve used, or stars the ball missed in Roll).
 - **Less animation** (Settings): no opening or glass animation, fewer effects, the Solved card comes sooner.
   Turns on by itself when the device asks for reduced motion.
-- **Opening animation** (like Tune Tune): the logo tiles assemble on a colourful screen, a bright seam appears in the middle,
-  then the screen splits open from the centre. Nothing behind it (or behind the glass lock and any pop-up) can be tapped.
+- **Opening animation**: two coloured glass panes (like the Safe Play lock) over the logo slide away to the corners.
+  Nothing behind it (or behind the glass lock and any pop-up) can be tapped.
+- **Safe copy of your progress** (after 100 puzzles the app asks once — again at 300 and 1,000 if you say "Not now"):
+  - Windows & Linux apps: a file in Documents › Tile Tile. Mac app: ~/Library/Application Support/Tile Tile Backup.
+    It stays when the app is removed; a new install finds it and loads your progress by itself ("Welcome back").
+  - Android app: Android's own backup (Google) keeps the progress and brings it back by itself when the app is installed
+    again on the same Google account (on by default on most phones). The app also keeps a file in Documents › TileTile;
+    after a reinstall, tap "Played before? Restore your progress" on the welcome card and pick that file.
+    Google Play check: only normal, allowed permissions are used (storage write on Android 9–10 only). "All files access"
+    is NOT used — Google Play rejects it for games, and even outside Play it would need asking again after a reinstall.
+  - iPhone / iPad and the website: the app can't keep files outside itself, so it offers "Save backup file"
+    (Files / iCloud Drive / Downloads). Restore it from the welcome card or Settings → Import progress.
+  - Settings → Safe copy on this device: on/off, where it is and when it was last saved. It's updated after every
+    solved level. "Reset all progress" resets the copy too.
 - **Safe Play** hides Hint, Solve, Skip, peek, share and badges completely (not just greyed out).
 - **Install app** (website version): Settings → Install app, and a friendly invite after a few solved levels (at most 4 times,
   15 levels apart; never in the installed app, the store apps, Safe Play or when added to the Home Screen). Both open the
