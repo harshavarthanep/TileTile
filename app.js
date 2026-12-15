@@ -82,7 +82,7 @@
     function bank(kind) { return { n: CFG[kind].max, since: 0, given: 0 }; }
     function defaults() {
       return { v: 2, name: DEMO ? 'Guest' : '', badges: [],
-        settings: { sound: true, haptics: true, theme: 'auto', numbers: false, card: 'paper', splash: true, safe: false, safeAnim: true, safeBreak: 10, frequent: false, safeOpen: false, amb: {}, ambMute: false }, games: {}, solved: 0,
+        settings: { sound: true, haptics: true, theme: 'auto', numbers: false, card: 'paper', splash: true, safe: false, safeAnim: true, safeBreak: 10, frequent: false, safeOpen: false, amb: {}, ambMute: false, ambSaved: false }, games: {}, solved: 0,
         banks: { hints: bank('hints'), peeks: bank('peeks'), solves: bank('solves') }, inst: { n: 0, at: 0 }, stats: { time: 0, stars: 0, hints: 0, days: 0, streak: 0, best: 0, last: '' }, seen: 0, made: Date.now() };
     }
     function int(v, lo, hi, d) { v = Math.floor(Number(v)); if (!isFinite(v)) return d; return Math.max(lo, Math.min(hi, v)); }
@@ -131,7 +131,11 @@
       if (['auto', 'light', 'dark'].indexOf(out.settings.theme) < 0) out.settings.theme = 'auto';
       if ([10, 15, 20, 30].indexOf(out.settings.safeBreak) < 0) out.settings.safeBreak = 10;
       var amb = {}, ia = d.settings && d.settings.amb;
-      if (ia && typeof ia === 'object') for (var ak in ia) if (/^(rain|storm|wind|waves|stream|birds|night|fire)$/.test(ak)) { var av = +ia[ak]; if (av >= 0 && av <= 1) amb[ak] = av; }
+      var SND = window.TTSounds, okIds = SND ? SND.ids() : [], oldIds = SND ? SND.OLD : {};
+      if (ia && typeof ia === 'object') for (var ak in ia) {
+        var nk = okIds.indexOf(ak) >= 0 ? ak : oldIds[ak];   // sounds renamed in 1.2 keep playing
+        var av = +ia[ak]; if (nk && av >= 0 && av <= 1 && Object.keys(amb).length < 12) amb[nk] = av;
+      }
       out.settings.amb = amb;
       ORDER.forEach(function (g) { out.games[g] = cleanGame(d.games && d.games[g]); });
       // badges: only ones the progress really allows are kept
@@ -325,29 +329,150 @@
     } catch (e) { _emoji = true; }
     return _emoji;
   }
+  // Each picture gets a scene that fits it: sea creatures swim with bubbles, land animals stand on grass under clouds,
+  // insects and flowers sit in a garden, birds of the night get a moon, food sits on a table, rockets fly in space…
+  var SCENE = {
+    sea: 'Octopus Turtle Whale Dolphin Crab Fish', pond: 'Frog Flamingo', snow: 'Penguin',
+    meadow: 'Fox Lion Tiger Giraffe Elephant Zebra Bunny Puppy Kitten Hedgehog Bear Panda Unicorn',
+    jungle: 'Parrot Koala', night: 'Owl Moon', garden: 'Butterfly Bee Ladybug Sunflower Tulip Rose Clover Blossom Daisy',
+    forest: 'Mushroom Tree Pine-tree', desert: 'Cactus', beach: 'Palm-tree Sailboat', kitchen: 'Watermelon Strawberry Pineapple Avocado Donut Pizza Cupcake Cherries Carrot Lemon',
+    space: 'Rocket Planet Star', sky: 'Rainbow Balloon Ferris-wheel', hills: 'Castle Mountain Bicycle Train', room: 'Guitar Clock Paint-palette Puzzle-piece Potted-plant'
+  };
+  function sceneOf(name) { var key = name.replace(/ /g, '-'); for (var k in SCENE) if ((' ' + SCENE[k] + ' ').indexOf(' ' + key + ' ') >= 0) return k; return 'sky'; }
+  function cloud(g, x, y, w, a) {
+    g.fillStyle = 'rgba(255,255,255,' + a + ')'; g.beginPath();
+    g.arc(x, y, w * 0.22, 0, 7); g.arc(x + w * 0.24, y - w * 0.12, w * 0.27, 0, 7); g.arc(x + w * 0.52, y - w * 0.02, w * 0.22, 0, 7);
+    g.arc(x + w * 0.3, y + w * 0.07, w * 0.22, 0, 7); g.fill();
+  }
+  function grass(g, S, y0, col, r, n) {
+    g.strokeStyle = col; g.lineCap = 'round';
+    for (var i = 0; i < n; i++) { var x = r() * S, h = S * (0.03 + r() * 0.05), lean = (r() - 0.5) * S * 0.03; g.lineWidth = S * (0.006 + r() * 0.006); g.beginPath(); g.moveTo(x, y0 + S * 0.02); g.quadraticCurveTo(x + lean * 0.3, y0 - h * 0.5, x + lean, y0 - h); g.stroke(); }
+  }
+  function hill(g, S, y, amp, col, ph) {
+    g.fillStyle = col; g.beginPath(); g.moveTo(0, S);
+    for (var x = 0; x <= S; x += S / 24) g.lineTo(x, y + Math.sin(x / S * Math.PI * 2 + ph) * amp + Math.sin(x / S * Math.PI * 5 + ph * 2) * amp * 0.3);
+    g.lineTo(S, S); g.closePath(); g.fill();
+  }
+  function bubbles(g, S, r, n) {
+    for (var i = 0; i < n; i++) {
+      var x = r() * S, y = r() * S * 0.85, rad = S * (0.012 + r() * 0.035);
+      g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = S * 0.005; g.beginPath(); g.arc(x, y, rad, 0, 7); g.stroke();
+      g.fillStyle = 'rgba(255,255,255,.18)'; g.fill();
+      g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.arc(x - rad * 0.35, y - rad * 0.35, rad * 0.22, 0, 7); g.fill();
+    }
+  }
+  function stars(g, S, r, n, maxY) {
+    for (var i = 0; i < n; i++) { g.fillStyle = 'rgba(255,255,255,' + (0.35 + r() * 0.6) + ')'; var sz = S * (0.003 + r() * 0.007); g.beginPath(); g.arc(r() * S, r() * S * (maxY || 1), sz, 0, 7); g.fill(); }
+  }
+  function vgrad(g, S, a, b) { var gr = g.createLinearGradient(0, 0, 0, S); gr.addColorStop(0, a); gr.addColorStop(1, b); g.fillStyle = gr; g.fillRect(0, 0, S, S); }
+  function sun(g, x, y, rad, col) {
+    var gr = g.createRadialGradient(x, y, rad * 0.2, x, y, rad * 2.4); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, rad * 2.4, 0, 7); g.fill(); g.fillStyle = col; g.beginPath(); g.arc(x, y, rad, 0, 7); g.fill();
+  }
+  function flowers(g, S, r, n, y0, y1) {
+    var cols = ['#FF6B8A', '#FFD23F', '#FFFFFF', '#C77DFF', '#FF9F43'];
+    for (var i = 0; i < n; i++) {
+      var x = r() * S, y = y0 + r() * (y1 - y0), rad = S * (0.012 + r() * 0.012), c = cols[Math.floor(r() * cols.length)];
+      g.fillStyle = c; for (var p = 0; p < 5; p++) { var an = p * Math.PI * 0.4; g.beginPath(); g.arc(x + Math.cos(an) * rad, y + Math.sin(an) * rad, rad * 0.75, 0, 7); g.fill(); }
+      g.fillStyle = '#FFB000'; g.beginPath(); g.arc(x, y, rad * 0.6, 0, 7); g.fill();
+    }
+  }
+  function drawScene(g, S, sc, h, r) {
+    var i;
+    if (sc === 'sea') {
+      vgrad(g, S, 'hsl(195,85%,62%)', 'hsl(215,75%,30%)');
+      g.fillStyle = 'rgba(255,255,255,.08)';
+      for (i = 0; i < 5; i++) { var rx = r() * S; g.beginPath(); g.moveTo(rx, 0); g.lineTo(rx + S * 0.12, 0); g.lineTo(rx - S * 0.1 + S * 0.25, S); g.lineTo(rx - S * 0.2, S); g.closePath(); g.fill(); }
+      g.fillStyle = 'hsl(42,55%,70%)'; g.beginPath(); g.moveTo(0, S * 0.9); g.quadraticCurveTo(S * 0.5, S * 0.84, S, S * 0.92); g.lineTo(S, S); g.lineTo(0, S); g.fill();
+      g.strokeStyle = 'hsl(150,45%,38%)'; g.lineWidth = S * 0.018; g.lineCap = 'round';
+      for (i = 0; i < 6; i++) { var sx = r() * S, sh = S * (0.12 + r() * 0.16); g.beginPath(); g.moveTo(sx, S * 0.95); g.bezierCurveTo(sx - S * 0.04, S * 0.95 - sh * 0.4, sx + S * 0.04, S * 0.95 - sh * 0.7, sx, S * 0.95 - sh); g.stroke(); }
+      bubbles(g, S, r, 16);
+    } else if (sc === 'pond') {
+      vgrad(g, S, 'hsl(190,60%,82%)', 'hsl(185,55%,60%)');
+      vgrad(g, S, 'rgba(0,0,0,0)', 'rgba(0,0,0,0)');
+      g.fillStyle = 'hsl(190,55%,48%)'; g.fillRect(0, S * 0.55, S, S * 0.45);
+      g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = S * 0.006;
+      for (i = 0; i < 8; i++) { var wx = r() * S, wy = S * (0.6 + r() * 0.38); g.beginPath(); g.ellipse(wx, wy, S * 0.07, S * 0.015, 0, 0, 7); g.stroke(); }
+      for (i = 0; i < 4; i++) { var lx = r() * S, ly = S * (0.64 + r() * 0.3), lr = S * (0.05 + r() * 0.04); g.fillStyle = 'hsl(120,45%,40%)'; g.beginPath(); g.ellipse(lx, ly, lr, lr * 0.45, 0, 0.25, 6.0); g.lineTo(lx, ly); g.fill(); }
+      g.strokeStyle = 'hsl(95,40%,35%)'; g.lineWidth = S * 0.01;
+      for (i = 0; i < 9; i++) { var rx2 = (i < 5 ? r() * 0.2 : 0.8 + r() * 0.2) * S, rh = S * (0.18 + r() * 0.18); g.beginPath(); g.moveTo(rx2, S * 0.6); g.lineTo(rx2 + (r() - 0.5) * S * 0.03, S * 0.6 - rh); g.stroke(); }
+    } else if (sc === 'snow') {
+      vgrad(g, S, 'hsl(205,70%,82%)', 'hsl(200,60%,95%)');
+      cloud(g, S * 0.1, S * 0.2, S * 0.3, 0.8);
+      g.fillStyle = 'hsl(200,50%,98%)'; g.beginPath(); g.moveTo(0, S * 0.72); g.lineTo(S * 0.35, S * 0.66); g.lineTo(S * 0.7, S * 0.7); g.lineTo(S, S * 0.65); g.lineTo(S, S); g.lineTo(0, S); g.fill();
+      g.fillStyle = 'hsl(205,55%,70%)'; g.fillRect(0, S * 0.86, S, S * 0.14);
+      for (i = 0; i < 40; i++) { g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.arc(r() * S, r() * S * 0.7, S * (0.004 + r() * 0.008), 0, 7); g.fill(); }
+    } else if (sc === 'night') {
+      vgrad(g, S, 'hsl(235,45%,18%)', 'hsl(260,40%,32%)'); stars(g, S, r, 70, 0.75);
+      g.fillStyle = 'hsl(50,90%,90%)'; g.beginPath(); g.arc(S * 0.8, S * 0.2, S * 0.09, 0, 7); g.fill();
+      g.fillStyle = 'hsl(235,45%,18%)'; g.beginPath(); g.arc(S * 0.84, S * 0.17, S * 0.08, 0, 7); g.fill();
+      hill(g, S, S * 0.82, S * 0.03, 'hsl(240,30%,14%)', r() * 6);
+    } else if (sc === 'space') {
+      vgrad(g, S, 'hsl(255,50%,12%)', 'hsl(285,45%,26%)'); stars(g, S, r, 110);
+      var pg = g.createRadialGradient(S * 0.2, S * 0.78, S * 0.02, S * 0.2, S * 0.8, S * 0.16); pg.addColorStop(0, 'hsl(' + h + ',80%,70%)'); pg.addColorStop(1, 'hsl(' + h + ',60%,35%)');
+      g.fillStyle = pg; g.beginPath(); g.arc(S * 0.2, S * 0.8, S * 0.13, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = S * 0.008; g.beginPath(); g.ellipse(S * 0.2, S * 0.8, S * 0.2, S * 0.05, -0.3, 0, 7); g.stroke();
+      g.fillStyle = 'hsl(30,70%,70%)'; g.beginPath(); g.arc(S * 0.85, S * 0.15, S * 0.04, 0, 7); g.fill();
+    } else if (sc === 'kitchen') {
+      g.fillStyle = 'hsl(' + h + ',70%,92%)'; g.fillRect(0, 0, S, S);
+      var cell = S / 8; g.fillStyle = 'hsla(' + h + ',70%,62%,.35)';
+      for (var cy = 0; cy < 8; cy++) for (var cx = 0; cx < 8; cx++) { if ((cx + cy) % 2 === 0) g.fillRect(cx * cell, cy * cell, cell, cell); }
+      g.fillStyle = 'hsla(' + h + ',70%,62%,.18)'; for (i = 0; i < 8; i++) { g.fillRect(i * cell, 0, cell, S); }
+      g.fillStyle = 'rgba(0,0,0,.08)'; g.beginPath(); g.ellipse(S / 2, S * 0.58, S * 0.4, S * 0.32, 0, 0, 7); g.fill();
+      g.fillStyle = '#fff'; g.beginPath(); g.ellipse(S / 2, S * 0.55, S * 0.4, S * 0.32, 0, 0, 7); g.fill();
+      g.strokeStyle = 'hsla(' + h + ',40%,70%,.6)'; g.lineWidth = S * 0.01; g.beginPath(); g.ellipse(S / 2, S * 0.55, S * 0.32, S * 0.25, 0, 0, 7); g.stroke();
+    } else if (sc === 'desert' || sc === 'beach') {
+      vgrad(g, S, 'hsl(28,90%,78%)', 'hsl(45,95%,88%)'); sun(g, S * 0.78, S * 0.24, S * 0.07, 'rgba(255,245,200,1)');
+      if (sc === 'beach') {
+        vgrad(g, S, 'hsl(200,85%,75%)', 'hsl(190,80%,90%)'); sun(g, S * 0.78, S * 0.2, S * 0.06, 'rgba(255,250,215,1)'); cloud(g, S * 0.1, S * 0.22, S * 0.28, 0.85);
+        g.fillStyle = 'hsl(195,75%,52%)'; g.fillRect(0, S * 0.58, S, S * 0.2);
+        g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = S * 0.006; for (i = 0; i < 6; i++) { var bx = r() * S, by = S * (0.6 + r() * 0.16); g.beginPath(); g.moveTo(bx, by); g.lineTo(bx + S * 0.08, by); g.stroke(); }
+        hill(g, S, S * 0.8, S * 0.015, 'hsl(42,70%,78%)', 1);
+      } else {
+        hill(g, S, S * 0.66, S * 0.04, 'hsl(35,70%,72%)', r() * 6); hill(g, S, S * 0.8, S * 0.03, 'hsl(30,65%,62%)', r() * 6);
+      }
+    } else if (sc === 'room') {
+      g.fillStyle = 'hsl(' + h + ',45%,88%)'; g.fillRect(0, 0, S, S);
+      g.strokeStyle = 'hsla(' + h + ',40%,70%,.35)'; g.lineWidth = S * 0.02; for (i = 0; i < 9; i++) { g.beginPath(); g.moveTo(i * S / 8, 0); g.lineTo(i * S / 8, S * 0.74); g.stroke(); }
+      g.fillStyle = 'hsl(30,40%,62%)'; g.fillRect(0, S * 0.74, S, S * 0.26);
+      g.strokeStyle = 'hsla(30,35%,45%,.45)'; g.lineWidth = S * 0.006; for (i = 0; i < 5; i++) { g.beginPath(); g.moveTo(0, S * (0.78 + i * 0.05)); g.lineTo(S, S * (0.78 + i * 0.05)); g.stroke(); }
+      g.fillStyle = 'rgba(255,255,255,.75)'; rr(g, S * 0.08, S * 0.1, S * 0.24, S * 0.28, S * 0.02); g.fill();
+      g.fillStyle = 'hsl(200,70%,80%)'; rr(g, S * 0.1, S * 0.12, S * 0.2, S * 0.24, S * 0.015); g.fill(); cloud(g, S * 0.13, S * 0.24, S * 0.1, 0.9);
+    } else if (sc === 'garden' || sc === 'meadow' || sc === 'forest' || sc === 'jungle' || sc === 'hills' || sc === 'sky') {
+      var sky1 = sc === 'jungle' ? 'hsl(165,55%,75%)' : 'hsl(203,85%,72%)', sky2 = sc === 'jungle' ? 'hsl(120,45%,85%)' : 'hsl(195,80%,92%)';
+      vgrad(g, S, sky1, sky2);
+      if (sc !== 'jungle') sun(g, S * (0.15 + r() * 0.7), S * 0.16, S * 0.055, 'rgba(255,240,170,1)');
+      cloud(g, S * (0.05 + r() * 0.2), S * (0.2 + r() * 0.1), S * (0.24 + r() * 0.1), 0.9);
+      cloud(g, S * (0.55 + r() * 0.2), S * (0.12 + r() * 0.12), S * (0.2 + r() * 0.1), 0.8);
+      if (sc === 'sky') { cloud(g, S * 0.3, S * 0.75, S * 0.35, 0.9); cloud(g, S * 0.65, S * 0.88, S * 0.32, 0.95); cloud(g, -S * 0.05, S * 0.92, S * 0.3, 0.95); return; }
+      if (sc === 'forest' || sc === 'jungle') {
+        for (i = 0; i < 9; i++) {
+          var tx = (i / 8) * S + (r() - 0.5) * S * 0.08, th = S * (0.25 + r() * 0.2), tw = S * 0.09;
+          g.fillStyle = sc === 'jungle' ? 'hsl(' + (125 + r() * 30) + ',45%,' + (32 + r() * 12) + '%)' : 'hsl(' + (130 + r() * 25) + ',40%,' + (28 + r() * 12) + '%)';
+          if (sc === 'jungle') { g.beginPath(); g.ellipse(tx, S * 0.62 - th * 0.4, tw * 1.2, th * 0.45, 0, 0, 7); g.fill(); }
+          else { g.beginPath(); g.moveTo(tx, S * 0.62 - th); g.lineTo(tx + tw, S * 0.66); g.lineTo(tx - tw, S * 0.66); g.closePath(); g.fill(); }
+        }
+      }
+      if (sc === 'hills') { g.fillStyle = 'hsl(220,25%,72%)'; g.beginPath(); g.moveTo(S * 0.05, S * 0.62); g.lineTo(S * 0.35, S * 0.3); g.lineTo(S * 0.62, S * 0.62); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(S * 0.28, S * 0.38); g.lineTo(S * 0.35, S * 0.3); g.lineTo(S * 0.42, S * 0.38); g.fill(); }
+      hill(g, S, S * 0.66, S * 0.035, 'hsl(105,45%,58%)', r() * 6);
+      hill(g, S, S * 0.78, S * 0.03, 'hsl(110,50%,46%)', r() * 6);
+      grass(g, S, S * 0.98, 'hsl(110,50%,36%)', r, sc === 'garden' ? 70 : 50);
+      if (sc === 'hills') { g.strokeStyle = 'hsl(30,30%,55%)'; g.lineWidth = S * 0.035; g.beginPath(); g.moveTo(S * 0.5, S); g.quadraticCurveTo(S * 0.4, S * 0.86, S * 0.7, S * 0.72); g.stroke(); }
+      if (sc === 'garden') flowers(g, S, r, 14, S * 0.76, S * 0.97);
+      if (sc === 'meadow') flowers(g, S, r, 5, S * 0.8, S * 0.97);
+    }
+  }
   function makePicture(L, size) {
     var c = document.createElement('canvas'); c.width = c.height = size;
-    var g = c.getContext('2d'), h = L.hue, r = E.makeRng(L.deco), i;
-    var grad = g.createLinearGradient(0, 0, size, size);
-    grad.addColorStop(0, 'hsl(' + h + ',72%,74%)'); grad.addColorStop(1, 'hsl(' + ((h + 45) % 360) + ',62%,52%)');
-    g.fillStyle = grad; g.fillRect(0, 0, size, size);
-    for (i = 0; i < 18; i++) {
-      var rad = size * (0.02 + r() * 0.1);
-      g.fillStyle = 'hsla(' + ((h + r() * 120) % 360) + ',90%,' + (70 + r() * 25) + '%,' + (0.12 + r() * 0.22) + ')';
-      g.beginPath(); g.arc(r() * size, r() * size, rad, 0, Math.PI * 2); g.fill();
-    }
-    g.strokeStyle = 'rgba(255,255,255,.28)'; g.lineWidth = size * 0.012;
-    for (i = 0; i < 5; i++) { g.beginPath(); g.arc(r() * size, r() * size, size * (0.05 + r() * 0.08), 0, Math.PI * 2); g.stroke(); }
-    g.fillStyle = 'hsla(' + ((h + 180) % 360) + ',95%,92%,.6)';
-    g.beginPath(); g.arc(size * 0.8, size * 0.2, size * 0.12, 0, Math.PI * 2); g.fill();
-    g.fillStyle = 'hsla(' + ((h + 100) % 360) + ',50%,38%,.38)';
-    g.beginPath(); g.moveTo(0, size * 0.8);
-    g.quadraticCurveTo(size * 0.3, size * 0.64, size * 0.6, size * 0.78);
-    g.quadraticCurveTo(size * 0.85, size * 0.9, size, size * 0.74);
-    g.lineTo(size, size); g.lineTo(0, size); g.closePath(); g.fill();
+    var g = c.getContext('2d'), h = L.hue, r = E.makeRng(L.deco), sc = sceneOf(L.pic.name);
+    drawScene(g, size, sc, h, r);
+    // soft light behind the picture so it stands out on any scene
+    var glow = g.createRadialGradient(size / 2, size * 0.52, size * 0.05, size / 2, size * 0.52, size * 0.42);
+    glow.addColorStop(0, 'rgba(255,255,255,.55)'); glow.addColorStop(1, 'rgba(255,255,255,0)');
+    if (sc !== 'kitchen') { g.fillStyle = glow; g.fillRect(0, 0, size, size); }
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.font = Math.floor(size * 0.56) + 'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Twemoji Mozilla",sans-serif';
-    g.shadowColor = 'rgba(0,0,0,.22)'; g.shadowBlur = size * 0.04; g.shadowOffsetY = size * 0.015;
+    g.shadowColor = 'rgba(0,0,0,.25)'; g.shadowBlur = size * 0.04; g.shadowOffsetY = size * 0.015;
     if (emojiOK()) g.fillText(L.pic.e, size / 2, size * 0.54);
     else {
       g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.92)';
@@ -1114,6 +1239,37 @@
   }
   if (window.ResizeObserver) new ResizeObserver(resize).observe($('#board')); else window.addEventListener('resize', resize);
 
+  /* ================= ROTATION GUARD =================
+     On iPhone, turning the phone (portrait ↔ landscape) can leave the page scrolled or zoomed by a few pixels while
+     it still draws in place, so taps land on the wrong button (Settings opened Loop, Back did nothing). After every
+     rotation or resize we put the page back at 0,0 and force a fresh layout, a few times while iOS settles. */
+  var Rotate = {
+    t: [], last: '',
+    fix: function () {
+      try { if (window.scrollX || window.scrollY) window.scrollTo(0, 0); } catch (e) {}
+      var se = document.scrollingElement || document.documentElement;
+      if (se.scrollTop || se.scrollLeft) { se.scrollTop = 0; se.scrollLeft = 0; }
+      if (document.body.scrollTop || document.body.scrollLeft) { document.body.scrollTop = 0; document.body.scrollLeft = 0; }
+    },
+    reflow: function () {
+      var a = $('#app'); a.style.transform = 'translateZ(0)'; void a.offsetHeight;
+      requestAnimationFrame(function () { a.style.transform = ''; });
+    },
+    on: function () {
+      var key = innerWidth + 'x' + innerHeight, self = this;
+      self.fix();
+      if (key === self.last) return; self.last = key;
+      var f = document.activeElement; if (f && f.blur && f !== document.body && !/INPUT|TEXTAREA/.test(f.tagName)) f.blur();
+      self.t.forEach(clearTimeout);
+      self.t = [0, 80, 260, 600, 1200].map(function (ms) { return setTimeout(function () { self.fix(); self.reflow(); resize(); }, ms); });
+    }
+  };
+  Rotate.last = innerWidth + 'x' + innerHeight;
+  ['resize', 'orientationchange'].forEach(function (ev) { window.addEventListener(ev, function () { Rotate.on(); }); });
+  var so = window.screen && window.screen.orientation; if (so && so.addEventListener) so.addEventListener('change', function () { Rotate.on(); });
+  if (window.visualViewport) { visualViewport.addEventListener('resize', function () { Rotate.on(); }); visualViewport.addEventListener('scroll', function () { Rotate.fix(); }); }
+  window.addEventListener('scroll', function () { Rotate.fix(); });
+
   /* ================= CONFETTI ================= */
   var FX = (function () {
     var c = $('#fx'), g = c.getContext('2d'), parts = [], raf = 0;
@@ -1150,8 +1306,15 @@
   /* ================= TOAST & COACH ================= */
   window.TTToast = function (m, i, ms) { toast(m, i, ms); };
   var toastT = 0;
+  // Icons are SVG (Lucide). Older calls pass an emoji; it is turned into the matching icon here.
+  var EMO = { '✨': 'sparkles', '⛳': 'flag', '💡': 'lightbulb', '💪': 'zap', '🪄': 'wand-sparkles', '🧠': 'brain', '🌿': 'leaf', '🌟': 'star',
+    '⏭': 'skip-forward', '📷': 'camera', '⭐': 'star', '🏅': 'medal', '⏳': 'hourglass', '👀': 'eye', 'ℹ️': 'info', '🎁': 'gift', '🔒': 'lock',
+    '🔓': 'lock-open', '🔈': 'volume-x', '🔥': 'flame', '🔗': 'link', '🖼': 'image', '💾': 'save', '✅': 'circle-check', '⚠️': 'triangle-alert',
+    '🏁': 'flag', '📺': 'monitor-play', '🎉': 'party-popper', '☕': 'coffee', '🌙': 'moon', '🏆': 'trophy', '👋': 'hand', '⚡': 'zap', '🧩': 'puzzle' };
+  function ico(name, cls) { if (!window.TTIcon) return ''; return TTIcon(EMO[name] || name, cls); }
   function toast(msg, icon, ms) {
-    var t = $('#toast'); $('#toast-tx').textContent = msg; $('#toast-ic').textContent = icon || '';
+    var t = $('#toast'); $('#toast-tx').textContent = msg; $('#toast-ic').innerHTML = icon ? ico(icon) : '';
+    t.classList.remove('pop'); void t.offsetWidth; t.classList.add('pop');
     t.classList.add('show');
     clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('show'); }, ms || 2400);
   }
@@ -1161,7 +1324,7 @@
     tips: {
       slide: 'Solve the top row first, then the next one. Save the last two rows for the end.',
       connect: 'Start with dots near the edges and corners — they have the fewest ways to go.',
-      roll: 'Work backwards from the goal ⛳ — which piece has to sit right next to it?',
+      roll: 'Work backwards from the goal — which piece has to sit right next to it?',
       loop: 'Corners and edges only fit one way. Lock those in first, then move inwards.'
     },
     say: function (key, msg, icon) { if (this.shown[key]) return; this.shown[key] = 1; toast(msg, icon, 5000); },
@@ -1175,7 +1338,7 @@
       else if (t === 270) {
         var n = Bank.count(Play.id === 'slide' ? 'hints' : 'hints');
         var sv = Bank.count('solves');
-        this.say('t270', n ? 'Stuck? A hint shows you the next moves (' + n + ' left). Even the best players use them.' : sv ? 'Really stuck? 🪄 Solve does one part for you (' + sv + ' left).' : 'Take a breath and look again — the answer is often in the corners.', n ? '🧠' : sv ? '🪄' : '🌿');
+        this.say('t270', n ? 'Stuck? A hint shows you the next moves (' + n + ' left). Even the best players use them.' : sv ? 'Really stuck? Solve does one part for you (' + sv + ' left).' : 'Take a breath and look again — the answer is often in the corners.', n ? '🧠' : sv ? '🪄' : '🌿');
       } else if (t === 420) this.say('t420', 'That\'s real focus, ' + name + '. ' + (total ? total + ' puzzles solved so far — you don\'t give up easily. ' : '') + 'Try Undo a few steps and take a new route.', '🌟');
     }
   };
@@ -1223,7 +1386,7 @@
     function showLock() { modal = true; $('#modal-lock').hidden = false; blurAll(); }
     function showKid() {
       modal = true; s.kidPending = true; persist();
-      $('#kid-text').textContent = 'Great playing, ' + (D().name || 'friend') + '! Time for a little break — please give the phone to a grown-up.';
+      $('#kid-text').textContent = 'Great playing, ' + (D().name || 'friend') + '! ' + D().settings.safeBreak + ' minutes of puzzles — rest your eyes, stretch, look far away for a moment.';
       $('#modal-kid').hidden = false; blurAll();
     }
     $('#br-continue').addEventListener('click', function () { if (!this.disabled) { closeBreak(); lastInput = Date.now(); } });
@@ -1427,11 +1590,11 @@
     stats: function () {
       if (!this.ctrl) return;
       var el = $('#g-stats'), g = Store.g(this.id);
-      if (this.skipping) el.innerHTML = '<span class="done-tag">⏭ Skipping — here\'s how it\'s solved…</span>';
+      if (this.skipping) el.innerHTML = '<span class="done-tag">' + ico('skip-forward') + ' Skipping — here\'s how it\'s solved…</span>';
       else if (this.mode === 'view') {
         var rec = recordOf(g, this.level), sk = wasSkipped(g, this.level), stars = starOf(g, this.level);
-        el.innerHTML = sk ? '<span class="skip-tag">⏭ Skipped</span> · Replay it to earn ★★★'
-          : '<span class="done-tag">✓ Completed</span> · <b class="stars">' + starStr(stars) + '</b>' + (rec ? ' · Best <b>' + rec.m + '</b> move' + (rec.m === 1 ? '' : 's') + ' · <b>' + fmtTime(rec.t) + '</b>' : '');
+        el.innerHTML = sk ? '<span class="skip-tag">' + ico('skip-forward') + ' Skipped</span> · Replay it to earn ★★★'
+          : '<span class="done-tag">' + ico('circle-check') + ' Completed</span> · <b class="stars">' + starStr(stars) + '</b>' + (rec ? ' · Best <b>' + rec.m + '</b> move' + (rec.m === 1 ? '' : 's') + ' · <b>' + fmtTime(rec.t) + '</b>' : '');
       } else el.innerHTML = 'Moves <b>' + this.moves + '</b> · <b>' + fmtTime(this.time) + '</b>' + this.ctrl.stats();
       this.tools();
     },
@@ -1621,7 +1784,7 @@
       var T = { solves: ['🪄', 'Out of Solve', ' Or watch a short video to get one now — no waiting.'], skips: ['⏭', 'No skips left', ' Or watch a short video to get one now.'], peeks: ['👀', 'Out of peeks', ' Or watch a short video to get one now.'], hints: ['💡', 'Out of hints', ' Or watch a short video to get one now.'],
         stars: ['⭐', 'Get ★★★ for level ' + (ctx && ctx.level), ' Or watch a short video to fill this level\'s stars.'],
         credit: ['🏅', 'Help your badge along', ' Or watch a short video: each one counts as a ' + (ctx ? GAMES[ctx.id].name : '') + ' level toward your badge (longer videos can count 2).'] }[kind];
-      $('#offer-ic').textContent = T[0]; $('#offer-title').textContent = T[1]; $('#offer-text').textContent = msg + T[2];
+      $('#offer-ic').innerHTML = ico(T[0]); $('#offer-title').textContent = T[1]; $('#offer-text').textContent = msg + T[2];
       openSheet('sheet-offer');
     }
   };
@@ -1647,23 +1810,23 @@
     });
   });
 
-  /* ================= SAFE PLAY (for children) =================
-     Only the puzzles work: no hints, sharing, ads or settings. Back needs 4 taps. A break to show a grown-up
-     comes every few minutes. Turning it off needs a grown-up to answer a question. */
+  /* ================= SAFE PLAY (a calm, locked mode for anyone) =================
+     Only the puzzles work: no hints, sharing, ads or settings. Back needs 4 taps. A short break comes every
+     few minutes. Turning it off asks a quick question. */
   var Safe = {
     taps: [], backTaps: [],
     get on() { return !!D().settings.safe && !DEMO; },
     block: function () {
       if (!this.on) return false;
       var t = Date.now(); this.taps = this.taps.filter(function (x) { return t - x < 6000; }); this.taps.push(t);
-      if (this.taps.length >= 3) toast('Grown-ups: Settings → Safe Play → turn it off (you\'ll answer a quick question).', '🔒', 4500);
+      if (this.taps.length >= 3) toast('To unlock: Settings → Safe Play, then answer a quick question.', '🔒', 4500);
       else toast('Safe Play is on — only the puzzles work right now.', '🔒', 2600);
       buzz(18); return true;
     },
     turnOn: function () {
       if (this.on) return;
       D().settings.safe = true; Store.save(); this.apply(); Glass.run('close');
-      toast('Safe Play is on. A grown-up can turn it off in Settings.', '🔒', 3600);
+      toast('Safe Play is on. Turn it off any time in Settings.', '🔒', 3600);
     },
     turnOff: function () {
       Gate.ask('Turn off Safe Play?', function () {
@@ -1695,7 +1858,7 @@
     ask: function (title, cb) {
       this.cb = cb;
       var a = 3 + Math.floor(Math.random() * 7), b = 4 + Math.floor(Math.random() * 6); this.ans = a * b;
-      $('#gate-title').textContent = title; $('#gate-q').textContent = 'A grown-up needs to answer: what is ' + a + ' × ' + b + '?';
+      $('#gate-title').textContent = title; $('#gate-q').textContent = 'Quick check: what is ' + a + ' × ' + b + '?';
       $('#gate-input').value = ''; $('#modal-gate').hidden = false; blurAll();
       setTimeout(function () { try { $('#gate-input').focus(); } catch (e) {} }, 300);
     },
@@ -1704,7 +1867,7 @@
   $('#gate-form').addEventListener('submit', function (e) {
     e.preventDefault();
     if (+$('#gate-input').value === Gate.ans && $('#gate-input').value !== '') { var cb = Gate.cb; Gate.close(); if (cb) cb(); }
-    else { var c = $('#gate-form'); c.classList.remove('shake'); void c.offsetWidth; c.classList.add('shake'); var t = Gate.cb; Gate.ask($('#gate-title').textContent, t); toast('Not quite — please ask a grown-up', '🔒'); }
+    else { var c = $('#gate-form'); c.classList.remove('shake'); void c.offsetWidth; c.classList.add('shake'); var t = Gate.cb; Gate.ask($('#gate-title').textContent, t); toast('Not quite — here\'s another one', '🔒'); }
   });
   $('#gate-cancel').addEventListener('click', function () { Gate.close(); });
   // glass cover: closes in from two corners when Safe Play turns on, opens the same way after it's turned off
@@ -1740,6 +1903,7 @@
       Store.save(); this.started = true; this.sync(); this.render(); this.btn();
     },
     preset: function (keys) { var a = {}; keys.forEach(function (k) { a[k] = 0.5; }); D().settings.amb = a; D().settings.ambMute = false; Store.save(); this.started = true; this.sync(); this.render(); this.btn(); },
+    offAll: function () { D().settings.amb = {}; Store.save(); this.sync(); this.render(); this.btn(); },
     setVol: function (k, v) { D().settings.amb[k] = v; Store.save(); this.S.volume(k, v); },
     mute: function (m) { D().settings.ambMute = m; Store.save(); this.started = true; this.sync(); this.render(); this.btn(); },
     btn: function () {
@@ -1748,17 +1912,39 @@
       var v = $('#set-amb'); if (v) v.textContent = !this.ok() ? 'Not on this device' : D().settings.ambMute ? 'Muted' : this.count() ? this.count() + ' on' : 'Off';
     },
     render: function () {
-      var self = this, html = '';
-      this.S.LIST.forEach(function (it) {
-        var k = it[0], on = self.isOn(k);
-        html += '<div class="amb-row' + (on ? ' on' : '') + '"><button class="amb-t" data-k="' + k + '" aria-pressed="' + on + '"><span class="amb-e">' + it[2] + '</span><span class="amb-n">' + it[1] + '</span><span class="amb-chk"></span></button>' +
-          '<input type="range" min="0" max="100" value="' + Math.round(self.vol(k) * 100) + '" data-k="' + k + '" aria-label="' + it[1] + ' volume"' + (on ? '' : ' disabled') + '></div>';
+      var self = this, html = '', S = this.S;
+      S.GROUPS.forEach(function (gname, gi) {
+        html += '<h3 class="amb-h">' + gname + '</h3><div class="group amb-group">';
+        S.LIST.forEach(function (it) {
+          if (it[3] !== gi) return;
+          var k = it[0], on = self.isOn(k), st = S.state(k);
+          html += '<div class="amb-row' + (on ? ' on' : '') + (st === 'loading' ? ' loading' : '') + '" data-row="' + k + '"><button class="amb-t" data-k="' + k + '" aria-pressed="' + on + '"><span class="amb-e">' + TTIcon(it[2]) + '</span><span class="amb-n">' + it[1] + '</span><span class="amb-chk"></span></button>' +
+            '<input type="range" min="0" max="100" value="' + Math.round(self.vol(k) * 100) + '" data-k="' + k + '" aria-label="' + it[1] + ' volume"' + (on ? '' : ' disabled') + '></div>';
+        });
+        html += '</div>';
       });
       $('#amb-list').innerHTML = html;
       $('#amb-mute').checked = !!D().settings.ambMute;
+      $('#amb-off').disabled = !this.count();
+      $('#amb-save').hidden = NATIVE || ELECTRON || !('serviceWorker' in navigator) || D().settings.ambSaved === true;
     }
   };
-  if (Amb.ok()) Amb.S.onchange = function () { toast('That sound couldn\'t start on this device — tap it again', '🔈'); };
+  if (Amb.ok()) {
+    Amb.S.onchange = function (why) {
+      toast(why === 'offline' ? 'This sound needs the internet once, then it works offline' : 'That sound couldn\'t start — tap it again', '🔈', 3200);
+      Amb.render(); Amb.btn();
+    };
+    Amb.S.onstate = function (k, st) { var r = document.querySelector('#amb-list [data-row="' + k + '"]'); if (r) r.classList.toggle('loading', st === 'loading'); };
+  }
+  $('#amb-off').addEventListener('click', function () { Amb.offAll(); });
+  $('#amb-save').addEventListener('click', function () {
+    var b = this, sp = b.querySelector('span'); if (b.disabled) return; b.disabled = true;
+    Amb.S.saveAll(function (i, n) { sp.textContent = 'Saving… ' + i + ' / ' + n; }).then(function (all) {
+      b.disabled = false;
+      if (all) { D().settings.ambSaved = true; Store.save(); toast('All sounds are saved — they work offline now', '✅', 3000); Amb.render(); }
+      else { sp.textContent = 'Save all sounds for offline (5 MB)'; toast('Some sounds couldn\'t download — check the internet and try again', '⚠️', 3400); }
+    });
+  });
   function openSounds() { if (!Amb.ok()) { toast('Nature sounds can\'t play on this device'); return; } Amb.started = true; Amb.render(); openSheet('sheet-sounds'); }
   $('#amb-list').addEventListener('click', function (e) { var b = e.target.closest('.amb-t'); if (b) Amb.toggle(b.getAttribute('data-k')); });
   $('#amb-list').addEventListener('input', function (e) { var r = e.target.closest('input[type=range]'); if (r) Amb.setVol(r.getAttribute('data-k'), +r.value / 100); });
@@ -1913,15 +2099,15 @@
     if (!out.skipped && !DEMO && Math.random() < 0.45 && name) title = title.replace(/!$/, ', ' + name + '!');
     $('#win-title').textContent = title;
     $('#win-text').textContent = out.skipped ? 'Level ' + Play.level + ' skipped. Replay it any time to earn ★★★.' : 'Level ' + Play.level + ' · ' + (info.text || 'Solved.');
-    out.badges.forEach(function (b) { chips += '<span class="chip badge-chip">🏅 New badge: ' + esc(Badges.name(b)) + '</span>'; });
+    out.badges.forEach(function (b) { chips += '<span class="chip badge-chip">' + ico('medal') + ' New badge: ' + esc(Badges.name(b)) + '</span>'; });
     if (out.newBest) chips += '<span class="chip best">★ New best!</span>';
     if (out.moreStars) chips += '<span class="chip best">★ More stars!</span>';
     if (out.oldBest && !out.moreStars) chips += '<span class="chip">Your best: ' + out.oldBest.m + ' moves · ' + fmtTime(out.oldBest.t) + '</span>';
     if (out.earned) chips += '<span class="chip skip">+1 Skip earned</span>';
-    if (out.first && D().stats.streak > 1) chips += '<span class="chip">🔥 ' + D().stats.streak + '-day streak</span>';
+    if (out.first && D().stats.streak > 1) chips += '<span class="chip">' + ico('flame') + ' ' + D().stats.streak + '-day streak</span>';
     $('#win-chips').innerHTML = chips;
     if (!out.skipped) {
-      st = '<div><b class="stars">' + starStr(DEMO ? starsFor(Play.id, info, Play.hints) : out.stars) + '</b><span>Stars</span></div><div><b>' + Play.moves + '</b><span>Moves</span></div><div><b>' + fmtTime(Play.time) + '</b><span>Time</span></div>';
+      st = '<div><b class="stars pop3">' + starStr(DEMO ? starsFor(Play.id, info, Play.hints) : out.stars).split('').map(function (c, i) { return '<i style="--d:' + (0.35 + i * 0.14) + 's"' + (c === '☆' ? ' class="off"' : '') + '>' + c + '</i>'; }).join('') + '</b><span>Stars</span></div><div><b>' + Play.moves + '</b><span>Moves</span></div><div><b>' + fmtTime(Play.time) + '</b><span>Time</span></div>';
       if (Play.hints) st += '<div><b>' + Play.hints + '</b><span>Hints</span></div>';
     }
     $('#win-stats').innerHTML = st;
@@ -2091,7 +2277,7 @@
     var pts = []; for (var i = 0; i < 12; i++) { var a = i * Math.PI / 6, rad = i % 2 ? 22.5 : 25; pts.push((26 + Math.cos(a) * rad).toFixed(1) + ',' + (26 + Math.sin(a) * rad).toFixed(1)); }
     return '<svg viewBox="0 0 52 52" class="medal' + (locked ? ' locked' : '') + '"><defs><linearGradient id="' + id + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + t[0] + '"/><stop offset="1" stop-color="' + t[1] + '"/></linearGradient></defs>' +
       '<polygon points="' + pts.join(' ') + '" fill="url(#' + id + ')"/><circle cx="26" cy="26" r="17" fill="none" stroke="' + (locked ? '#AEAEB2' : c) + '" stroke-width="3"/>' +
-      '<text x="26" y="27" text-anchor="middle" dominant-baseline="middle" font-size="14" font-weight="800" fill="#1C1C1E">' + (locked ? '🔒' : b.k * CFG.badgeEvery) + '</text></svg>';
+      '<text x="26" y="27" text-anchor="middle" dominant-baseline="middle" font-size="14" font-weight="800" fill="#1C1C1E">' + (locked ? '' : b.k * CFG.badgeEvery) + '</text>' + (locked ? '<path transform="translate(19 18) scale(.6)" d="M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5Z" fill="none" stroke="#8E8E93" stroke-width="2.4" stroke-linejoin="round"/>' : '') + '</svg>';
   }
   function fmtDate(t) { try { return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return ''; } }
   function renderBadges() {
@@ -2223,7 +2409,7 @@
     $('#set-sound').checked = s.sound; $('#set-haptics').checked = s.haptics; $('#set-numbers').checked = s.numbers;
     $('#set-safe').checked = Safe.on; $('#set-safeanim').checked = s.safeAnim; $('#set-frequent').checked = s.frequent; $('#set-splash').checked = s.splash;
     Array.prototype.forEach.call(document.querySelectorAll('#set-safebreak button'), function (b) { b.classList.toggle('on', +b.getAttribute('data-v') === s.safeBreak); });
-    $('#safe-note').textContent = 'For children: only the puzzles work — no hints, skips, sharing, ads or settings. Back needs 4 taps. Every ' + s.safeBreak + ' minutes a break asks them to hand the phone to a grown-up. Turning Safe Play off asks a grown-up a quick question.';
+    $('#safe-note').textContent = 'A calm, locked mode: only the puzzles work — no hints, skips, sharing, ads or settings. Back needs 4 taps, and a short break comes every ' + s.safeBreak + ' minutes. Turning it off asks a quick question. Handy when you lend your phone, too.';
     Amb.btn();
     Array.prototype.forEach.call(document.querySelectorAll('#set-theme button'), function (b) { b.classList.toggle('on', b.getAttribute('data-v') === s.theme); });
     $('#row-haptics').hidden = !canVibrate;
@@ -2357,8 +2543,13 @@
   window.addEventListener('pagehide', function () { Play.persistNow(); });
 
   /* ================= START ================= */
+  // SVG icons for static markup (data-i="name"): icon tiles get the icon inside, buttons and list items get it in front
+  Array.prototype.forEach.call(document.querySelectorAll('[data-i]'), function (el) {
+    var h = ico(el.getAttribute('data-i'));
+    if (/modal-ic|sq|bt-ic/.test(el.className)) el.innerHTML = h; else el.insertAdjacentHTML('afterbegin', h);
+  });
   applyTheme();
-  if (D().settings.safe) window.__relayNotice = true;   // no pop-ups for children
+  if (D().settings.safe) window.__relayNotice = true;   // no pop-ups in Safe Play
   Bank.refresh('hints'); Bank.refresh('peeks'); Bank.refresh('solves'); Store.save();
   Safe.apply(); Amb.btn();
   // opening animation (like Tune Tune): the logo pops, then the screen opens from the middle
@@ -2385,7 +2576,7 @@
     $('#modal-locked').hidden = false;
   }
   $('#lk2-ok').addEventListener('click', function () { $('#modal-locked').hidden = true; });
-  $('#lk2-go').addEventListener('click', function () { $('#modal-locked').hidden = true; toast('Challenge accepted! One level at a time 💪', '🏁', 2600); });
+  $('#lk2-go').addEventListener('click', function () { $('#modal-locked').hidden = true; toast('Challenge accepted! One level at a time.', '🏁', 2600); });
   if (DEMO) Play.open(DEMO, 1);
   else if (!D().name) Name.ask(startDeep); else startDeep();
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !DEBUG && !NATIVE && !ELECTRON && !DEMO) {
@@ -2393,7 +2584,7 @@
   }
   if (DEBUG) {
     window.TT = {
-      Store: Store, Play: Play, Limits: Limits, Engine: E, Bank: Bank, CFG: CFG, InstallAsk: InstallAsk, installUrl: installUrl, Badges: Badges, Safe: Safe, Gate: Gate, Amb: Amb, starOf: starOf, setStar: setStar, appLink: appLink,
+      Store: Store, Play: Play, Limits: Limits, Engine: E, Bank: Bank, CFG: CFG, InstallAsk: InstallAsk, makePicture: makePicture, sceneOf: sceneOf, Rotate: Rotate, installUrl: installUrl, Badges: Badges, Safe: Safe, Gate: Gate, Amb: Amb, starOf: starOf, setStar: setStar, appLink: appLink,
       solve: function () { if (Play.ctrl) Play.ctrl.debugSolve(); },
       open: function (id, l, mode) { var g = Store.g(id); if (l > g.max) { g.max = l; g.solvedN = Math.max(g.solvedN, l - 1 - g.used); } Play.open(id, l, mode); },
       tick: function (n) { for (var i = 0; i < n; i++) { if (Limits.kidCounting()) Limits.kidTick(); else if (Limits.counting()) { Limits.tick(); Play.time++; Coach.check(Play.time); } } Play.stats(); },

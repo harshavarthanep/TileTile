@@ -13,7 +13,7 @@
     "start": "electron .",
     "dist": "electron-builder --publish never",
     "web": "npx serve .",
-    "android:prepare": "node -e \"const fs=require('fs');fs.rmSync('www',{recursive:true,force:true});fs.mkdirSync('www');for(const f of ['index.html','styles.css','config.js','engine.js','qr.js','sounds.js','app.js','ads.js','relay-notice.js','manifest.webmanifest'])if(fs.existsSync(f))fs.copyFileSync(f,'www/'+f);fs.cpSync('icons','www/icons',{recursive:true})\"",
+    "android:prepare": "node -e \"const fs=require('fs');fs.rmSync('www',{recursive:true,force:true});fs.mkdirSync('www');for(const f of ['index.html','styles.css','config.js','engine.js','qr.js','icons.js','sounds.js','app.js','ads.js','relay-notice.js','manifest.webmanifest'])if(fs.existsSync(f))fs.copyFileSync(f,'www/'+f);fs.cpSync('icons','www/icons',{recursive:true});fs.cpSync('sounds','www/sounds',{recursive:true})\"",
     "android:setup": "node scripts/android-setup.js",
     "ios:prepare": "npm run android:prepare && npx cap add ios && npx cap sync ios",
     "ios:open": "npx cap open ios"
@@ -39,7 +39,9 @@
       "config.js",
       "engine.js",
       "qr.js",
+      "icons.js",
       "sounds.js",
+      "sounds/**",
       "app.js",
       "ads.js",
       "relay-notice.js",

@@ -2,15 +2,17 @@
  * When you change any file later, bump VERSION so phones pick up the new files. */
 var VERSION = 'tiletile-1.2.0';
 var ASSETS = [
-  './', './index.html', './styles.css', './config.js', './engine.js', './qr.js', './sounds.js', './app.js', './relay-notice.js', './manifest.webmanifest',
+  './', './index.html', './styles.css', './config.js', './engine.js', './qr.js', './icons.js', './sounds.js', './app.js', './relay-notice.js', './manifest.webmanifest',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'
 ];
 var OPTIONAL = ['./ads.js', './privacy.html'];
+var SOUNDS = 'tt-sounds-1';   // nature sounds are kept in their own cache, so app updates don't download them again
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) {
-    return c.addAll(ASSETS).then(function () {
-      return Promise.all(OPTIONAL.map(function (u) { return c.add(u).catch(function () {}); }));
+    // always fetch fresh copies (not the browser's HTTP cache) so an update is complete
+    return c.addAll(ASSETS.map(function (u) { return new Request(u, { cache: 'reload' }); })).then(function () {
+      return Promise.all(OPTIONAL.map(function (u) { return c.add(new Request(u, { cache: 'reload' })).catch(function () {}); }));
     });
   }).then(function () { return self.skipWaiting(); }));
 });
@@ -37,6 +39,14 @@ self.addEventListener('fetch', function (e) {
         return res;
       }).catch(function () { return caches.match(req).then(function (hit) { return hit || caches.match('./index.html'); }); }));
     }
+    return;
+  }
+  if (url.pathname.indexOf(scope + 'sounds/') === 0) {          // sounds: from the sound cache, else download once and keep
+    e.respondWith(caches.open(SOUNDS).then(function (c) {
+      return c.match(req, { ignoreSearch: true }).then(function (hit) {
+        return hit || fetch(req).then(function (res) { if (res && res.ok) c.put(req, res.clone()); return res; });
+      });
+    }));
     return;
   }
   e.respondWith(caches.match(req, { ignoreSearch: true }).then(function (hit) {

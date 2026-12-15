@@ -49,15 +49,15 @@ WHY YOU'LL LOVE IT
 • Hints that show you the next moves, then let you make them – and Solve when you're really stuck
 • Stars for every level – replay any level to earn ★★★
 • Rare badges every 25 levels, with your own score card to share
-• Nature sounds – rain, thunderstorm, wind, ocean waves, river, birds, night crickets and campfire. Mix your own calm.
+• 24 nature sounds – rain, thunder, ocean waves, river, waterfall, birds, crickets, campfire, singing bowl and more. Soft real recordings – mix your own calm.
 • Works fully offline – on a plane, in the metro, anywhere
 • Light & dark mode, smooth animations, gentle haptics
 • No account, no sign-up
 
-MADE FOR FAMILIES
-• Safe Play – a locked mode for children: only the puzzles work, back needs 4 taps, and a break comes every 10 minutes so they hand the phone back to a grown-up. Turning it off asks a grown-up question.
+CALM BY DESIGN
+• Safe Play – a locked, puzzles-only mode: no hints, sharing or settings, back needs 4 taps, and a short break comes every few minutes. Turning it off asks a quick question. Handy when you lend your phone.
 • Friendly break reminders after long play, and an optional "frequent breaks" setting
-• Simple enough for kids, deep enough for grown-ups
+• Easy to start, deep enough to keep you thinking – for every age
 
 Made by H24 Creationz.
 ```
@@ -88,7 +88,7 @@ Made by H24 Creationz.
 **Target audience and content**
 - **No-ads version:** you may tick every age group, *including under 13*. Google's Families policy then applies; this version qualifies because it has no ads and collects no personal data.
 - **Ads version:** pick **13–15, 16–17, 18+**. If you also tick under-13 groups, set `ads.childDirected: true` in `config.js` and build again first. That makes every ad child-safe (AdMob is a Families-certified SDK).
-- "Could the app unintentionally appeal to children?" → **Yes** (it's suitable for them). Safe Play is a feature for parents, not a kids-only app.
+- "Could the app unintentionally appeal to children?" → **Yes** (it's suitable for all ages). Safe Play is a locked mode for anyone, not a children's mode.
 
 **Data safety**
 
@@ -113,7 +113,7 @@ Made by H24 Creationz.
 2. Release name: `1.2.0`. Release notes:
 ```
 • Badges every 25 levels, stars on every level
-• Safe Play for kids
+• Safe Play – a locked, puzzles-only mode
 • Nature sounds you can mix
 • Skip now shows the solution, then moves on
 ```
@@ -136,18 +136,18 @@ Slide · Connect · Roll · Loop
 ```
 **Promotional text** (max 170, can change any time without review)
 ```
-Four calm puzzles with endless levels. Earn badges, mix nature sounds, and turn on Safe Play for kids. Works fully offline.
+Four calm puzzles with endless levels. Earn badges, mix 24 nature sounds, and lock it to just the puzzles with Safe Play. Works offline.
 ```
 **Description:** use the Google Play full description above (it fits).
 
 **Keywords** (max 100, comma-separated, no spaces)
 ```
-puzzle,sliding,flow,connect dots,pipes,loop,logic,brain,relax,offline,kids,family,zen,tiles
+puzzle,sliding,flow,connect dots,pipes,loop,logic,brain,relax,offline,nature sounds,zen,calm,tiles
 ```
-**Primary category:** Games → **Puzzle** · **Secondary:** Games → Family
+**Primary category:** Games → **Puzzle** · **Secondary:** Games → Board
 
 **Age rating:** answer **None** to all content questions, **No** to unrestricted web access, user-generated content, messaging, gambling, and contests. The result is **4+**.
-Don't pick "Made for Kids" (Kids Category): it asks for a grown-up gate on every outside link and forbids third-party ads. Safe Play still works for families without it.
+Don't pick "Made for Kids" (Kids Category): it requires a parental gate on every outside link and forbids third-party ads. Tile Tile is for every age.
 
 **App Privacy (privacy "nutrition" label)**
 - No-ads version: **Data Not Collected**. If you keep Relay Relay messages, declare instead: *Usage Data → Product Interaction*, **not linked** to the user, **not used for tracking**, purpose *Analytics*.
@@ -167,12 +167,12 @@ Don't pick "Made for Kids" (Kids Category): it asks for a grown-up gate on every
 **App Review notes**
 ```
 Tile Tile is an offline puzzle game (four games: Slide, Connect, Roll, Loop). No login is needed – enter any name on first start.
-Safe Play (lock icon on Home) is a parental mode; to turn it off go to Settings → Safe Play and answer the multiplication question.
+Safe Play (lock icon on Home) is a locked, puzzles-only mode; to turn it off go to Settings → Safe Play and answer the multiplication question.
 ```
 
 **What's New in This Version**
 ```
-Badges every 25 levels, stars on every level, Safe Play for kids, mixable nature sounds, and a skip that shows you the solution.
+Badges every 25 levels, stars on every level, Safe Play, 24 soft nature sounds, hints that show the way, and Solve when you're stuck.
 ```
 
 After approval, put the App Store link in `config.js → appStoreUrl` and `download/index.html → SITE.appStore`, then build again.

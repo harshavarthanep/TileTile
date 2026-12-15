@@ -2,7 +2,7 @@
 <html lang="en" data-theme="auto">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Tile Tile · Calm Puzzles</title>
 <meta name="description" content="Four calm puzzles with endless levels: Slide, Connect, Roll and Loop. Free, offline, no ads, no tracking.">
 <meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
@@ -43,7 +43,7 @@
       </button>
       </div>
     </header>
-    <button class="badge-tip" id="badge-tip" hidden><span class="bt-ic">🏅</span><span id="badge-tip-tx"></span><span class="chev-r">›</span></button>
+    <button class="badge-tip" id="badge-tip" hidden><span class="bt-ic" data-i="medal"></span><span id="badge-tip-tx"></span><span class="chev-r">›</span></button>
     <div class="cards" id="cards"></div>
     <button class="score-row" id="btn-card" aria-label="Your score card">
       <span class="score-ic"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M7.5 15.5l2.5-3 2 2 4-5"/></svg></span>
@@ -96,24 +96,24 @@
   <div class="sheet-head"><h2 id="set-title">Settings</h2><button class="text-btn" data-close>Done</button></div>
   <div class="sheet-body">
     <div class="group safe-group">
-      <label class="row"><span>🔒 Safe Play <small class="muted">for children</small></span><input type="checkbox" class="switch" id="set-safe"></label>
-      <div class="row"><span>Break to show a grown-up</span>
+      <label class="row"><span class="rl"><i class="sq" style="--c:#34C759" data-i="shield-check"></i>Safe Play <small class="muted">puzzles only, locked</small></span><input type="checkbox" class="switch" id="set-safe"></label>
+      <div class="row"><span class="rl"><i class="sq" style="--c:#FF9500" data-i="coffee"></i>Break every</span>
         <div class="seg" id="set-safebreak"><button data-v="10">10m</button><button data-v="15">15m</button><button data-v="20">20m</button><button data-v="30">30m</button></div>
       </div>
-      <label class="row"><span>Glass lock animation</span><input type="checkbox" class="switch" id="set-safeanim"></label>
+      <label class="row"><span class="rl"><i class="sq" style="--c:#5AC8FA" data-i="sparkles"></i>Glass lock animation</span><input type="checkbox" class="switch" id="set-safeanim"></label>
     </div>
     <p class="group-note safe-note" id="safe-note"></p>
     <div class="group">
-      <button class="row link" id="btn-name"><span>Your name</span><span class="muted" id="set-name"></span></button>
-      <button class="row link" id="btn-sounds"><span>🌿 Nature sounds</span><span class="muted" id="set-amb">Off</span></button>
+      <button class="row link" id="btn-name"><span class="rl"><i class="sq" style="--c:#007AFF" data-i="user"></i>Your name</span><span class="muted" id="set-name"></span></button>
+      <button class="row link" id="btn-sounds"><span class="rl"><i class="sq" style="--c:#30B0C7" data-i="leaf"></i>Nature sounds</span><span class="muted" id="set-amb">Off</span></button>
     </div>
     <div class="group">
-      <label class="row"><span>Sound</span><input type="checkbox" class="switch" id="set-sound"></label>
-      <label class="row" id="row-haptics"><span>Vibration</span><input type="checkbox" class="switch" id="set-haptics"></label>
-      <label class="row"><span>Numbers on Slide tiles</span><input type="checkbox" class="switch" id="set-numbers"></label>
-      <label class="row"><span>Frequent breaks <small class="muted">also at 30 & 60 min</small></span><input type="checkbox" class="switch" id="set-frequent"></label>
-      <label class="row"><span>Opening animation</span><input type="checkbox" class="switch" id="set-splash"></label>
-      <div class="row"><span>Appearance</span>
+      <label class="row"><span class="rl"><i class="sq" style="--c:#FF2D55" data-i="volume-2"></i>Sound effects</span><input type="checkbox" class="switch" id="set-sound"></label>
+      <label class="row" id="row-haptics"><span class="rl"><i class="sq" style="--c:#8E8E93" data-i="smartphone"></i>Vibration</span><input type="checkbox" class="switch" id="set-haptics"></label>
+      <label class="row"><span class="rl"><i class="sq" style="--c:#FF9500" data-i="layers"></i>Numbers on Slide tiles</span><input type="checkbox" class="switch" id="set-numbers"></label>
+      <label class="row"><span class="rl"><i class="sq" style="--c:#34C759" data-i="timer"></i>Frequent breaks <small class="muted">also at 30 & 60 min</small></span><input type="checkbox" class="switch" id="set-frequent"></label>
+      <label class="row"><span class="rl"><i class="sq" style="--c:#AF52DE" data-i="sparkle"></i>Opening animation</span><input type="checkbox" class="switch" id="set-splash"></label>
+      <div class="row"><span class="rl"><i class="sq" style="--c:#1C1C1E" data-i="sun"></i>Appearance</span>
         <div class="seg" id="set-theme" role="radiogroup">
           <button data-v="auto">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button>
         </div>
@@ -122,20 +122,20 @@
     <p class="group-note" id="session-note">Play time is counted only while a puzzle is open.</p>
 
     <div class="group">
-      <button class="row link" id="btn-export"><span>Export progress</span><span class="chev-r">↓</span></button>
-      <button class="row link" id="btn-import"><span>Import progress</span><span class="chev-r">↑</span></button>
+      <button class="row link" id="btn-export"><span class="rl"><i class="sq" style="--c:#007AFF" data-i="download"></i>Export progress</span><span class="chev-r">↓</span></button>
+      <button class="row link" id="btn-import"><span class="rl"><i class="sq" style="--c:#5856D6" data-i="save"></i>Import progress</span><span class="chev-r">↑</span></button>
     </div>
     <p class="group-note">Move your progress to a new phone or keep a backup. Changed files are refused.</p>
 
     <div class="group">
-      <button class="row link" id="btn-install"><span>📲 Install app <small class="muted">free · works offline</small></span><span class="chev-r">↗</span></button>
-      <a class="row link" id="link-products" href="#" target="_blank" rel="noopener"><span>Explore other products</span><span class="chev-r">↗</span></a>
-      <a class="row link" id="link-feedback" href="#"><span>Send feedback</span><span class="chev-r">↗</span></a>
-      <a class="row link" id="link-privacy" href="privacy.html" target="_blank" rel="noopener"><span>Privacy</span><span class="chev-r">↗</span></a>
+      <button class="row link" id="btn-install"><span class="rl"><i class="sq" style="--c:#007AFF" data-i="smartphone"></i>Install app <small class="muted">free · works offline</small></span><span class="chev-r">↗</span></button>
+      <a class="row link" id="link-products" href="#" target="_blank" rel="noopener"><span class="rl"><i class="sq" style="--c:#FF9500" data-i="sparkles"></i>Explore other products</span><span class="chev-r">↗</span></a>
+      <a class="row link" id="link-feedback" href="#"><span class="rl"><i class="sq" style="--c:#34C759" data-i="heart"></i>Send feedback</span><span class="chev-r">↗</span></a>
+      <a class="row link" id="link-privacy" href="privacy.html" target="_blank" rel="noopener"><span class="rl"><i class="sq" style="--c:#8E8E93" data-i="shield-check"></i>Privacy</span><span class="chev-r">↗</span></a>
     </div>
 
     <div class="group">
-      <div class="row"><span>Puzzles solved</span><span class="muted" id="set-solved">0</span></div>
+      <div class="row"><span class="rl"><i class="sq" style="--c:#FFB800" data-i="trophy"></i>Puzzles solved</span><span class="muted" id="set-solved">0</span></div>
       <button class="row link danger" id="btn-reset"><span>Reset all progress</span></button>
     </div>
     <p class="group-note center" id="about">Tile Tile</p>
@@ -209,7 +209,7 @@
 <div class="sheet" id="sheet-offer" role="dialog" aria-modal="true" aria-labelledby="offer-title" hidden>
   <div class="grab"></div>
   <div class="sheet-body win">
-    <div class="offer-ic" id="offer-ic">💡</div>
+    <div class="offer-ic" id="offer-ic"></div>
     <h2 id="offer-title">Out of hints</h2>
     <p class="muted" id="offer-text"></p>
     <button class="primary" id="offer-watch"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></svg><span>Watch a short video</span></button>
@@ -223,11 +223,16 @@
   <div class="sheet-head"><h2 id="amb-title">Nature sounds</h2><button class="text-btn" data-close>Done</button></div>
   <div class="sheet-body">
     <div class="amb-presets" id="amb-presets">
-      <button data-p="rain,night">🌧️ Rainy night</button><button data-p="birds,stream,wind">🌲 Forest</button><button data-p="storm,wind">⛈️ Storm</button><button data-p="waves,wind">🏖️ Seaside</button><button data-p="fire,night">🏕️ Campfire</button>
+      <button data-p="lightrain,crickets" data-i="cloud-moon-rain">Rainy night</button><button data-p="birds,trees,river" data-i="trees">Forest</button><button data-p="heavyrain,thunder,wind" data-i="cloud-lightning">Storm</button><button data-p="waves,wind" data-i="waves">Seaside</button><button data-p="fire,crickets,owl" data-i="flame">Campfire</button><button data-p="underwater,whale" data-i="fish">Deep sea</button><button data-p="bowl,chimes,river" data-i="flower-2">Zen</button><button data-p="jungle,waterfall" data-i="tree-palm">Jungle</button><button data-p="leaves,purr" data-i="cat">Cosy</button>
     </div>
-    <div class="group amb-list" id="amb-list"></div>
-    <div class="group"><label class="row"><span>Mute all sounds</span><input type="checkbox" class="switch" id="amb-mute"></label></div>
-    <p class="group-note">Mix as many as you like. Made on your device — no internet needed. They pause when you leave the app.</p>
+    <div class="amb-list" id="amb-list"></div>
+    <div class="group">
+      <label class="row"><span>Mute all sounds</span><input type="checkbox" class="switch" id="amb-mute"></label>
+      <button class="row link" id="amb-off"><span>Turn all off</span></button>
+      <button class="row link" id="amb-save" hidden><span>Save all sounds for offline (5 MB)</span><span class="chev-r">↓</span></button>
+    </div>
+    <p class="group-note">Mix as many as you like — they're kept soft, so they're easy on your ears and speakers. Each sound downloads the first time you play it, then works offline. They pause when you leave the app.</p>
+    <p class="group-note credits">Recordings: CC0 and Pixabay Content License, via the open-source Moodist project. Icons: Lucide (ISC).</p>
   </div>
 </div>
 
@@ -262,19 +267,19 @@
     <div class="inst-logo"><i style="background:#FF9500"></i><i style="background:#AF52DE"></i><i style="background:#34C759"></i><i style="background:#007AFF"></i></div>
     <h2 id="inst-title">Get Tile Tile</h2>
     <p id="inst-text"></p>
-    <ul class="inst-pts"><li>✈︎ Works offline</li><li>⚡ Opens in a tap</li><li>🔒 No account</li></ul>
+    <ul class="inst-pts"><li data-i="plane">Works offline</li><li data-i="zap">Opens in a tap</li><li data-i="lock">No account</li></ul>
     <button class="primary" id="inst-go"><span>Install the app</span></button>
     <button class="secondary" id="inst-later">Not now</button>
     <p class="inst-note">Tip: the app keeps its own progress. Settings → Export here, then Import in the app.</p>
   </div>
 </div>
 
-<!-- GROWN-UP CHECK -->
+<!-- QUICK CHECK (turning Safe Play off) -->
 <div class="modal" id="modal-gate" role="dialog" aria-modal="true" aria-labelledby="gate-title" hidden>
   <form class="modal-card" id="gate-form" autocomplete="off">
-    <div class="modal-emoji">🔒</div>
+    <div class="modal-ic" data-i="lock" style="--c:#34C759"></div>
     <h2 id="gate-title">Turn off Safe Play?</h2>
-    <p id="gate-q">A grown-up needs to answer.</p>
+    <p id="gate-q">Quick check.</p>
     <input id="gate-input" class="gate-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="Answer" aria-label="Answer">
     <button class="primary" type="submit">Confirm</button>
     <button class="secondary" type="button" id="gate-cancel">Cancel</button>
@@ -284,10 +289,10 @@
 <!-- SAFE PLAY BREAK -->
 <div class="modal" id="modal-kid" role="alertdialog" aria-modal="true" aria-labelledby="kid-title" hidden>
   <div class="modal-card">
-    <div class="modal-emoji">🌟</div>
-    <h2 id="kid-title">Break time!</h2>
-    <p id="kid-text">Please give the phone to a grown-up.</p>
-    <button class="primary" id="kid-go">🔒 Grown-up: keep playing</button>
+    <div class="modal-ic" data-i="coffee" style="--c:#FF9500"></div>
+    <h2 id="kid-title">Break time</h2>
+    <p id="kid-text">Rest your eyes for a moment.</p>
+    <button class="primary" id="kid-go" data-i="lock">Keep playing</button>
     <button class="secondary" id="kid-home">Back to games</button>
   </div>
 </div>
@@ -295,10 +300,10 @@
 <!-- SHARED LEVEL NOT REACHED YET -->
 <div class="modal" id="modal-locked" role="dialog" aria-modal="true" aria-labelledby="lk2-title" hidden>
   <div class="modal-card">
-    <div class="modal-emoji">🔒</div>
+    <div class="modal-ic" data-i="lock" style="--c:#AF52DE"></div>
     <h2 id="lk2-title">Level locked</h2>
     <p id="lk2-text"></p>
-    <button class="primary" id="lk2-go">Challenge accepted 💪</button>
+    <button class="primary" id="lk2-go" data-i="target">Challenge accepted</button>
     <button class="secondary" id="lk2-ok">Got it</button>
   </div>
 </div>
@@ -306,7 +311,7 @@
 <!-- BREAK REMINDER -->
 <div class="modal" id="modal-break" role="alertdialog" aria-modal="true" aria-labelledby="br-title" hidden>
   <div class="modal-card">
-    <div class="modal-emoji">🌿</div>
+    <div class="modal-ic" data-i="leaf" style="--c:#34C759"></div>
     <h2 id="br-title">Time for a short break</h2>
     <p id="br-text">You've been playing for 90 minutes. Stand up, stretch, drink some water and rest your eyes.</p>
     <button class="primary" id="br-continue" disabled>Continue in 10</button>
@@ -316,7 +321,7 @@
 
 <div class="modal" id="modal-lock" role="alertdialog" aria-modal="true" aria-labelledby="lk-title" hidden>
   <div class="modal-card">
-    <div class="modal-emoji">🌙</div>
+    <div class="modal-ic" data-i="moon" style="--c:#5856D6"></div>
     <h2 id="lk-title">That's enough for now</h2>
     <p>You've played for 3 hours. Puzzles are paused so you can rest. Close the app and come back later — your progress is saved.</p>
     <button class="secondary" id="lk-ok">OK</button>
@@ -331,6 +336,7 @@
 <script src="config.js"></script>
 <script src="engine.js"></script>
 <script src="qr.js"></script>
+<script src="icons.js"></script>
 <script src="sounds.js"></script>
 <script src="app.js"></script>
 <!-- Relay Relay messages + your own promotions (shown as a pop-up). Delete this line to turn them off. -->

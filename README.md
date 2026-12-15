@@ -1,6 +1,6 @@
 # Tile Tile 1.2 — four calm puzzles, endless levels
 
-Slide · Connect · Roll · Loop. Offline, installable on every device, Apple-style, made for kids to grandparents.
+Slide · Connect · Roll · Loop. Offline, installable on every device, Apple-style, made for every age.
 
 ## 1. Put it online (GitHub Pages)
 1. Create a repo named **TileTile** (if you pick another name, change `appUrl` and `downloadUrl` in `config.js`).
@@ -54,8 +54,11 @@ See **STORE-LISTING.md** (all texts to copy and paste, data-safety and age-ratin
   Ads version: a video counts 1 level toward a game you're behind in (a long one counts 2; with no video, 2 short ads = 1).
 - **Score card** with 10 themes, badge count and top 5 badges, QR code (store apps: the store page). Share or save as PNG.
 - **Shared levels** open for friends who've reached them; otherwise a lock card ("Finish N more levels") opens their current level.
-- **Nature sounds**: rain, thunderstorm, wind, ocean waves, river, birds, night crickets, campfire — mix, set volumes, mute.
-- **Safe Play** for children: only the puzzles work, back needs 4 taps, a break every 10 min (10/15/20/30), and a grown-up
+- **Nature sounds**: 24 real recordings in 5 groups (rain, water, wind & woods, creatures, calm) plus 9 one-tap mixes.
+  Kept soft and loudness-matched (with a limiter) so they're easy on ears and small speakers. Each downloads the first
+  time it's played and then works offline ("Save all sounds for offline" does all at once). Sources: CC0 and Pixabay
+  Content License recordings via the open-source Moodist project (no credit required; credited anyway in the app).
+- **Safe Play** (a locked, puzzles-only mode for anyone — handy when you lend your phone): back needs 4 taps, a break every 10 min (10/15/20/30), and a quick
   question to turn it off. A glass animation closes over the screen when it turns on (can be turned off).
 - **Breaks**: reminders at 90, 120 and 150 min (frequent breaks: also 30 and 60), puzzles pause at 3 hours.
 - **Install app** (website version): Settings → Install app, and a friendly invite after a few solved levels (at most 4 times,
@@ -63,5 +66,9 @@ See **STORE-LISTING.md** (all texts to copy and paste, data-safety and age-ratin
   download page at its install section, which leads with the visitor's own device.
 - **Website**: the top button is the visitor's device (Download for Windows / Mac / Linux / Android, Add to iPhone / iPad,
   Install on Chromebook); its card comes first and glows in the Get section. "Try it" has easy real levels of all four games.
+- **Slide pictures** sit in a scene that fits them: sea creatures with bubbles and seaweed, land animals on grass under
+  clouds, insects and flowers in a garden, night birds under the moon, food on a table, rockets in space.
+- **Icons** are SVG (Lucide, ISC License) — no emoji in the interface. Bigger app icon on every device.
+- **Rotation fix**: turning an iPhone between portrait and landscape no longer leaves taps landing on the wrong button.
 - Export / Import progress (edited files are refused), name and encouragement, confetti and spring animations, opening
   animation, light and dark, works offline, fits phones from 280 px (Galaxy Fold) to desktops.
