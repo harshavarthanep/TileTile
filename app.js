@@ -33,7 +33,7 @@
     roll:    { name: 'Roll',    desc: 'Build a path for the ball',   color: '#34C759' },
     loop:    { name: 'Loop',    desc: 'Turn tiles to close loops',   color: '#007AFF' }
   };
-  var ORDER = ['slide', 'connect', 'roll', 'loop'];
+  var ORDER = ['slide', 'connect', 'roll', 'loop'], HIST_DAYS = 800;
   var PAL = ['#FF3B30', '#FF9500', '#FFCC00', '#34C759', '#00C7BE', '#007AFF', '#5856D6', '#AF52DE', '#FF2D55', '#A2845E'];
   var ICONS = {
     slide: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="2"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="2"/><path d="M15.5 16.75h5M18 14.25v5" opacity=".55"/></svg>',
@@ -82,8 +82,8 @@
     function bank(kind) { return { n: CFG[kind].max, since: 0, given: 0 }; }
     function defaults() {
       return { v: 2, name: DEMO ? 'Guest' : '', badges: [],
-        settings: { sound: true, haptics: true, theme: 'auto', numbers: false, card: 'paper', splash: true, lessmo: false, safe: false, safeAnim: true, safeBreak: 10, frequent: false, safeOpen: false, amb: {}, ambMute: false, ambSaved: false }, games: {}, solved: 0,
-        banks: { hints: bank('hints'), peeks: bank('peeks'), solves: bank('solves') }, inst: { n: 0, at: 0 }, stats: { time: 0, stars: 0, hints: 0, days: 0, streak: 0, best: 0, last: '' }, seen: 0, made: Date.now() };
+        settings: { sound: true, haptics: true, theme: 'auto', numbers: false, card: 'paper', splash: true, lessmo: false, tips: true, limitH: 3, safe: false, safeAnim: true, safeBreak: 10, frequent: false, safeOpen: false, amb: {}, ambMute: false, ambSaved: false }, games: {}, solved: 0,
+        banks: { hints: bank('hints'), peeks: bank('peeks'), solves: bank('solves') }, inst: { n: 0, at: 0 }, stats: { time: 0, stars: 0, hints: 0, days: 0, streak: 0, best: 0, last: '' }, seen: 0, made: Date.now(), hist: {}, seenTw: [] };
     }
     function int(v, lo, hi, d) { v = Math.floor(Number(v)); if (!isFinite(v)) return d; return Math.max(lo, Math.min(hi, v)); }
     function cleanGame(s) {
@@ -130,6 +130,7 @@
       if (d.settings && typeof d.settings === 'object') for (k in out.settings) if (typeof d.settings[k] === typeof out.settings[k]) out.settings[k] = d.settings[k];
       if (['auto', 'light', 'dark'].indexOf(out.settings.theme) < 0) out.settings.theme = 'auto';
       if ([10, 15, 20, 30].indexOf(out.settings.safeBreak) < 0) out.settings.safeBreak = 10;
+      if ([1, 2, 3, 4, 5].indexOf(out.settings.limitH) < 0) out.settings.limitH = 3;
       var amb = {}, ia = d.settings && d.settings.amb;
       var SND = window.TTSounds, okIds = SND ? SND.ids() : [], oldIds = SND ? SND.OLD : {};
       if (ia && typeof ia === 'object') for (var ak in ia) {
@@ -137,10 +138,17 @@
         var av = +ia[ak]; if (nk && av >= 0 && av <= 1 && Object.keys(amb).length < 12) amb[nk] = av;
       }
       out.settings.amb = amb;
-      // today's play time per game (resets every day)
-      var td = d.today, tk = dayKey();
-      out.today = { d: tk, t: { slide: 0, connect: 0, roll: 0, loop: 0 } };
-      if (td && typeof td === 'object' && td.d === tk && td.t && typeof td.t === 'object') ORDER.forEach(function (g) { out.today.t[g] = int(td.t[g], 0, 86400, 0); });
+      // play history per day (time and levels solved per game); "today" from 1.2.0 moves in here
+      out.hist = {};
+      if (d.hist && typeof d.hist === 'object') {
+        var hk = Object.keys(d.hist).filter(function (x) { return /^\d{4}-\d\d-\d\d$/.test(x) && Array.isArray(d.hist[x]); }).sort().slice(-HIST_DAYS);
+        hk.forEach(function (x) { var a = d.hist[x]; out.hist[x] = [0, 1, 2, 3, 4, 5, 6, 7].map(function (i) { return int(a[i], 0, i < 4 ? 86400 : 99999, 0); }); });
+      }
+      var td = d.today;
+      if (td && typeof td === 'object' && typeof td.d === 'string' && /^\d{4}-\d\d-\d\d$/.test(td.d) && td.t && typeof td.t === 'object' && !out.hist[td.d])
+        out.hist[td.d] = ORDER.map(function (g) { return int(td.t[g], 0, 86400, 0); }).concat([0, 0, 0, 0]);
+      var seenTw = Array.isArray(d.seenTw) ? d.seenTw.filter(function (x) { return typeof x === 'string' && x.length < 40; }).slice(-300) : [];
+      out.seenTw = seenTw;
       ORDER.forEach(function (g) { out.games[g] = cleanGame(d.games && d.games[g]); });
       // badges: only ones the progress really allows are kept
       var seenB = {};
@@ -213,7 +221,8 @@
         data = clean(JSON.parse(o.s)); save();
       },
       persistent: !!ls,
-      bytes: function () { try { return (ls && ls.getItem(KEY) || '').length; } catch (e) { return 0; } }
+      bytes: function () { try { return (ls && ls.getItem(KEY) || '').length; } catch (e) { return 0; } },
+      clean: clean
     };
   })();
   var D = function () { return Store.data; };
@@ -288,12 +297,21 @@
   function isDark() { var t = D().settings.theme; return t === 'dark' || (t === 'auto' && darkMQ && darkMQ.matches); }
   // "Less animation" (Settings) or the system's Reduce Motion: no opening/glass animations, no confetti, quick transitions
   function dayKey(t) { var d = t ? new Date(t) : new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
-  // Today: how long each game was played today (starts again at midnight)
+  // Play history: for every day, seconds played and levels solved per game — [time ×4 (ORDER), solved ×4]
   var Today = {
-    get: function () { var t = D().today; if (!t || t.d !== dayKey()) { t = D().today = { d: dayKey(), t: { slide: 0, connect: 0, roll: 0, loop: 0 } }; } return t; },
-    add: function (id) { if (!id || DEMO) return; var t = this.get(); t.t[id] = Math.min(86400, (t.t[id] || 0) + 1); },
-    total: function () { var t = this.get().t; return ORDER.reduce(function (a, g) { return a + (t[g] || 0); }, 0); },
-    top: function () { var t = this.get().t, best = null; ORDER.forEach(function (g) { if ((t[g] || 0) > 0 && (!best || t[g] > t[best])) best = g; }); return best; }
+    row: function (k) {
+      var h = D().hist; k = k || dayKey();
+      if (!h[k]) {
+        h[k] = [0, 0, 0, 0, 0, 0, 0, 0];
+        var keys = Object.keys(h); if (keys.length > HIST_DAYS) { keys.sort(); keys.slice(0, keys.length - HIST_DAYS).forEach(function (x) { delete h[x]; }); }
+      }
+      return h[k];
+    },
+    get: function () { var r = this.row(), t = {}; ORDER.forEach(function (g, i) { t[g] = r[i]; }); return { d: dayKey(), t: t }; },
+    add: function (id) { if (!id || DEMO) return; var r = this.row(), i = ORDER.indexOf(id); if (i >= 0) r[i] = Math.min(86400, r[i] + 1); },
+    solved: function (id) { if (!id || DEMO) return; var r = this.row(), i = ORDER.indexOf(id); if (i >= 0) r[4 + i] = Math.min(99999, r[4 + i] + 1); },
+    total: function () { var r = this.row(); return r[0] + r[1] + r[2] + r[3]; },
+    top: function () { var r = this.row(), best = null; ORDER.forEach(function (g, i) { if (r[i] > 0 && (best === null || r[i] > r[ORDER.indexOf(best)])) best = g; }); return best; }
   };
   function fmtDur(s) { var m = Math.floor(s / 60), h = Math.floor(m / 60); return h ? h + 'h ' + (m % 60) + 'm' : m ? m + ' min' : s + ' s'; }
   function lessMotion() { try { return !!D().settings.lessmo || matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } }
@@ -301,7 +319,34 @@
   function readColors() {
     var cs = getComputedStyle(document.documentElement);
     ['bg', 'card', 'fg', 'muted', 'line', 'board', 'tile', 'tile-fixed', 'pipe', 'dot', 'accent'].forEach(function (k) { C[k.replace('-', '_')] = cs.getPropertyValue('--' + k).trim() || '#888'; });
+    var w = typeof World !== 'undefined' && World ? World.cur : null;
+    if (w && w.hue >= 0) {   // every world tints the board in its own colours
+      var h = w.hue, s = w.sat, dk = isDark(), hsl = function (a, b, c) { return 'hsl(' + a + ',' + Math.round(b) + '%,' + c + '%)'; };
+      C.board = dk ? hsl(h, s * 0.7, 11) : hsl(h, s, 86);
+      C.tile = dk ? hsl(h, s * 0.45, 19) : hsl(h, s * 0.6, 97);
+      C.tile_fixed = dk ? hsl(h, s * 0.45, 26) : hsl(h, s * 0.5, 90);
+      C.pipe = dk ? hsl(h, s * 0.4, 38) : hsl(h, s * 0.4, 75);
+      C.dot = dk ? hsl(h, s * 0.4, 34) : hsl(h, s * 0.35, 72);
+    }
   }
+  // Worlds: a new look every 50 levels (World 1 is the classic look), plus the twist of the level
+  var World = {
+    cur: null,
+    apply: function (id, level, L) {
+      var w = level ? E.world(level) : null, el = $('#game'), tag = $('#g-world');
+      this.cur = w; readColors(); requestDraw();
+      if (w && w.hue >= 0) { el.style.setProperty('--wh', w.hue); el.classList.add('world'); } else el.classList.remove('world');
+      if (!w) { tag.hidden = true; return; }
+      var tw = L && L.tw && E.TWISTS[id] && E.TWISTS[id][L.tw], txt = '';
+      if (w.n > 1) txt = ico('compass') + ' World ' + w.n + ' · ' + w.name;
+      if (tw) txt += (txt ? ' · ' : '') + '<b>' + tw[1] + '</b>';
+      tag.innerHTML = txt; tag.hidden = !txt;
+      if (DEMO || !D().seenTw) return;
+      var seen = D().seenTw, wk = 'w' + w.n, tk = tw ? id + ':' + L.tw : '';
+      if (tk && seen.indexOf(tk) < 0) { seen.push(tk); Store.save(); setTimeout(function () { toast('New twist: ' + tw[1] + ' — ' + tw[2], '🧭', 5200); }, 500); if (seen.indexOf(wk) < 0) seen.push(wk); }
+      else if (w.n > 1 && seen.indexOf(wk) < 0) { seen.push(wk); Store.save(); setTimeout(function () { toast('Welcome to World ' + w.n + ': ' + w.name + ' — new colours for levels ' + w.from + '–' + w.to + '.', '🗺', 4600); }, 500); }
+    }
+  };
   function applyTheme() {
     var t = D().settings.theme;
     document.documentElement.setAttribute('data-theme', t);
@@ -479,9 +524,66 @@
       if (sc === 'meadow') flowers(g, S, r, 5, S * 0.8, S * 0.97);
     }
   }
+  // abstract art for the "Art pieces" twist: six styles, endless colour and shape variations
+  function drawArt(g, S, style, h, r) {
+    var i, k, col = function (dh, s, l, a) { return 'hsla(' + ((h + dh) % 360 + 360) % 360 + ',' + s + '%,' + l + '%,' + (a == null ? 1 : a) + ')'; };
+    if (style === 0) {          // mandala
+      g.fillStyle = col(0, 60, 18); g.fillRect(0, 0, S, S);
+      var petals = 6 + Math.floor(r() * 7);
+      for (k = 6; k >= 1; k--) {
+        var R = S * 0.75 * k / 6, dh = k * (25 + r() * 30);
+        g.fillStyle = col(dh, 70, 30 + k * 7);
+        g.beginPath();
+        for (i = 0; i <= petals * 2; i++) { var a = i / (petals * 2) * Math.PI * 2 + k * 0.3, rad = i % 2 ? R * 0.62 : R; g.lineTo(S / 2 + Math.cos(a) * rad, S / 2 + Math.sin(a) * rad); }
+        g.fill();
+      }
+      g.fillStyle = col(180, 80, 85); g.beginPath(); g.arc(S / 2, S / 2, S * 0.06, 0, 7); g.fill();
+    } else if (style === 1) {   // waves
+      for (k = 0; k < 9; k++) {
+        g.fillStyle = col(k * 18, 65, 82 - k * 7); g.beginPath(); g.moveTo(0, S);
+        var base = S * (k / 8), amp = S * (0.03 + r() * 0.05), ph = r() * 6, fr = 1 + r() * 2.5;
+        for (i = 0; i <= 40; i++) { var x = S * i / 40; g.lineTo(x, base + Math.sin(i / 40 * Math.PI * 2 * fr + ph) * amp); }
+        g.lineTo(S, S); g.closePath(); g.fill();
+      }
+    } else if (style === 2) {   // mosaic of triangles
+      var n = 6 + Math.floor(r() * 4), cs = S / n;
+      for (var y = 0; y < n; y++) for (var x2 = 0; x2 < n; x2++) {
+        var d = (x2 + y) / (2 * n), up = r() < 0.5;
+        g.fillStyle = col(d * 160, 60, 40 + d * 35 + r() * 8);
+        g.beginPath(); g.moveTo(x2 * cs, y * cs); g.lineTo(x2 * cs + cs, y * cs); g.lineTo(up ? x2 * cs + cs : x2 * cs, y * cs + cs); g.closePath(); g.fill();
+        g.fillStyle = col(d * 160 + 40, 60, 30 + d * 35 + r() * 8);
+        g.beginPath(); g.moveTo(x2 * cs, y * cs + cs); g.lineTo(x2 * cs + cs, y * cs + cs); g.lineTo(up ? x2 * cs : x2 * cs + cs, y * cs); g.closePath(); g.fill();
+      }
+    } else if (style === 3) {   // rings
+      var cx = S * (0.3 + r() * 0.4), cy = S * (0.3 + r() * 0.4);
+      for (k = 14; k >= 0; k--) { g.fillStyle = col(k * 22, 70, k % 2 ? 62 : 45); g.beginPath(); g.arc(cx, cy, S * 0.11 * k + S * 0.04, 0, 7); g.fill(); }
+    } else if (style === 4) {   // bold shapes
+      g.fillStyle = col(30, 40, 92); g.fillRect(0, 0, S, S);
+      for (k = 0; k < 9; k++) {
+        g.fillStyle = col(k * 40 + r() * 30, 70, 45 + r() * 20, 0.92);
+        var px = r() * S, py = r() * S, sz = S * (0.12 + r() * 0.25), t = k % 3;
+        g.beginPath();
+        if (t === 0) g.arc(px, py, sz / 2, 0, 7);
+        else if (t === 1) g.rect(px - sz / 2, py - sz / 2, sz, sz);
+        else { g.moveTo(px, py - sz / 2); g.lineTo(px + sz / 2, py + sz / 2); g.lineTo(px - sz / 2, py + sz / 2); g.closePath(); }
+        g.fill();
+      }
+    } else {                    // layered hills at sunset
+      var gr = g.createLinearGradient(0, 0, 0, S); gr.addColorStop(0, col(-20, 80, 70)); gr.addColorStop(1, col(30, 90, 85)); g.fillStyle = gr; g.fillRect(0, 0, S, S);
+      g.fillStyle = col(40, 95, 92); g.beginPath(); g.arc(S * (0.2 + r() * 0.6), S * 0.35, S * 0.11, 0, 7); g.fill();
+      for (k = 0; k < 6; k++) {
+        g.fillStyle = col(200 + k * 12, 40, 62 - k * 8); g.beginPath(); g.moveTo(0, S);
+        var by = S * (0.45 + k * 0.1);
+        for (i = 0; i <= 8; i++) g.lineTo(S * i / 8, by - r() * S * 0.12);
+        g.lineTo(S, S); g.closePath(); g.fill();
+      }
+    }
+  }
   function makePicture(L, size) {
     var c = document.createElement('canvas'); c.width = c.height = size;
     var g = c.getContext('2d'), h = L.hue, r = E.makeRng(L.deco), sc = sceneOf(L.pic.name);
+    if (L.tw === 'art') { drawArt(g, size, L.art || 0, h, r); return c; }
+    if (L.tw === 'mirror') { g.translate(size, 0); g.scale(-1, 1); }
     drawScene(g, size, sc, h, r);
     // soft light behind the picture so it stands out on any scene
     var glow = g.createRadialGradient(size / 2, size * 0.52, size * 0.05, size / 2, size * 0.52, size * 0.42);
@@ -553,7 +655,7 @@
       tiles[p] = B; blank = p;
       if (auto === 'preview') return true;
       api.after(count, 'move', auto);
-      if (solved()) { won = true; api.solved({ text: custom ? 'You rebuilt your photo.' : 'You rebuilt the ' + L.pic.name + ' ' + L.pic.e }); }
+      if (solved()) { won = true; api.solved({ text: custom ? 'You rebuilt your photo.' : (L.tw === 'art' ? 'You rebuilt the art piece.' : 'You rebuilt the ' + L.pic.name + ' ' + L.pic.e) }); }
       return true;
     }
     return {
@@ -655,7 +757,7 @@
       restore: function (t) { tiles = t.slice(); blank = tiles.indexOf(B); },
       serialize: function () { return { tiles: (pv || tiles).slice() }; },
       stats: function () { return ''; },
-      debugSolve: function () { pv = null; tiles = tiles.map(function (_, i) { return i; }); blank = B; won = true; api.solved({ text: 'You rebuilt the ' + L.pic.name + ' ' + L.pic.e }); },
+      debugSolve: function () { pv = null; tiles = tiles.map(function (_, i) { return i; }); blank = B; won = true; api.solved({ text: (L.tw === 'art' ? 'You rebuilt the art piece.' : 'You rebuilt the ' + L.pic.name + ' ' + L.pic.e) }); },
       get won() { return won; }, get busy() { return busy; }
     };
   }
@@ -680,9 +782,13 @@
       var orig = []; L.grid.forEach(function (t) { orig[t.id] = cloneT(t); });
       var g3 = saved && fromOrder(saved.order);
       grid = (g3 && E.rollTrace(g3, n).ok) ? g3 : orig;
+      if (!E.rollTrace(grid, n).ok) {   // no saved board for this layout: show it solved
+        var sv = E.rollSolve(orig, n, L, []);
+        if (sv) sv.forEach(function (q) { for (var e = 0; e < cells; e++) if (grid[e].k === 'empty') { var tt = grid[e]; grid[e] = grid[q]; grid[q] = tt; break; } });
+      }
       won = true; ballDone = true;
       E.rollTrace(grid, n).path.forEach(function (c) { if (grid[c].st) grid[c].got = true; });
-    } else if (saved && saved.v === 2) {   // (boards saved before the stones became fixed start fresh)
+    } else if (saved && saved.v === 3) {   // (boards saved before only stones were fixed start fresh)
       var g4 = fromOrder(saved.order);
       if (g4) { grid = g4; if (Array.isArray(saved.log) && saved.log.length < 5000 && saved.log.every(function (v) { return typeof v === 'number'; })) log = saved.log.slice(); }
     }
@@ -727,6 +833,25 @@
       }
       return false;
     }
+    // a round boulder sitting on its tile (each stone has its own shape)
+    function drawStone(ctx, px, py, w, seed) {
+      var r = E.makeRng(seed * 7919 + 13), cx = px + w / 2, cy = py + w * 0.53, R = w * 0.34, pts = [], k, dark = isDark();
+      for (k = 0; k < 9; k++) { var a = k / 9 * Math.PI * 2 + r() * 0.3; pts.push([cx + Math.cos(a) * R * (0.85 + r() * 0.2), cy + Math.sin(a) * R * (0.78 + r() * 0.18)]); }
+      function shape(dx, dy) {
+        ctx.beginPath();
+        for (k = 0; k < 9; k++) { var p0 = pts[k], p1 = pts[(k + 1) % 9], mx = (p0[0] + p1[0]) / 2 + dx, my = (p0[1] + p1[1]) / 2 + dy; if (!k) ctx.moveTo(mx, my); ctx.quadraticCurveTo(p1[0] + dx, p1[1] + dy, (p1[0] + pts[(k + 2) % 9][0]) / 2 + dx, (p1[1] + pts[(k + 2) % 9][1]) / 2 + dy); }
+        ctx.closePath();
+      }
+      ctx.fillStyle = 'rgba(0,0,0,' + (dark ? 0.45 : 0.18) + ')'; ctx.save(); ctx.translate(0, w * 0.05); shape(0, 0); ctx.restore(); ctx.fill();
+      var g = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.45, R * 0.1, cx, cy, R * 1.15);
+      g.addColorStop(0, dark ? '#9a9590' : '#d9d4cc'); g.addColorStop(0.55, dark ? '#6e6964' : '#a9a299'); g.addColorStop(1, dark ? '#45413d' : '#7c756c');
+      ctx.fillStyle = g; shape(0, 0); ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = Math.max(1, w * 0.012); ctx.stroke();
+      ctx.strokeStyle = 'rgba(0,0,0,.22)'; ctx.lineWidth = Math.max(1, w * 0.014); ctx.lineCap = 'round';
+      var c0 = [cx + (r() - 0.5) * R * 0.6, cy - R * 0.1 + (r() - 0.5) * R * 0.4];
+      ctx.beginPath(); ctx.moveTo(c0[0], c0[1]); ctx.lineTo(c0[0] + R * 0.25, c0[1] + R * 0.12); ctx.lineTo(c0[0] + R * 0.38, c0[1] + R * 0.02); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,' + (dark ? 0.18 : 0.45) + ')'; ctx.beginPath(); ctx.ellipse(cx - R * 0.32, cy - R * 0.42, R * 0.22, R * 0.11, -0.5, 0, 7); ctx.fill();
+    }
     function drawPipes(ctx, m, cx, cy, half, color, width) {
       ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round';
       ctx.beginPath();
@@ -760,15 +885,7 @@
             anim = true; ctx.save(); ctx.strokeStyle = accent; ctx.lineWidth = 3; ctx.shadowColor = accent; ctx.shadowBlur = 14;
             rr(ctx, px + 1.5, py + 1.5, w - 3, w - 3, rad); ctx.stroke(); ctx.restore();
           }
-          if (t.fx && (t.k === 'pipe' || t.k === 'block')) {   // fixed tiles show four screws
-            ctx.fillStyle = C.pipe;
-            [[0.13, 0.13], [0.87, 0.13], [0.13, 0.87], [0.87, 0.87]].forEach(function (q) { ctx.beginPath(); ctx.arc(px + w * q[0], py + w * q[1], Math.max(1.2, w * 0.035), 0, 7); ctx.fill(); });
-          }
-          if (t.k === 'block') {   // a stone that never moves
-            ctx.fillStyle = C.board; rr(ctx, px + w * 0.26, py + w * 0.26, w * 0.48, w * 0.48, w * 0.12); ctx.fill();
-            ctx.strokeStyle = alpha(C.pipe, 0.5); ctx.lineWidth = Math.max(1, w * 0.02); rr(ctx, px + w * 0.26, py + w * 0.26, w * 0.48, w * 0.48, w * 0.12); ctx.stroke();
-            continue;
-          }
+          if (t.k === 'block') { drawStone(ctx, px, py, w, t.id); continue; }   // a stone: the only thing that never moves
           var col = (lit[p] && !o) ? accent : C.pipe;
           ctx.save(); rr(ctx, px, py, w, w, rad); ctx.clip();
           drawPipes(ctx, t.m, cx, cy, w / 2, col, cs * 0.2);
@@ -874,7 +991,7 @@
       },
       snapshot: function () { return { g: grid.slice(), l: log.length }; },
       restore: function (s) { grid = s.g.slice(); log.length = Math.min(log.length, s.l); off = {}; trace = E.rollTrace(grid, n); },
-      serialize: function () { return { v: 2, order: (pv || grid).map(function (t) { return t.id; }), log: log.slice(-2000) }; },
+      serialize: function () { return { v: 3, order: (pv || grid).map(function (t) { return t.id; }), log: log.slice(-2000) }; },
       stats: function () { var on = 0; trace.path.forEach(function (c) { if (grid[c].st) on++; }); return L.stars ? ' · <b>★ ' + (ball || won ? (ballDone && !ball ? on : collected) : on) + '/' + L.stars + '</b>' : ''; },
       debugSolve: function () { if (pv) { grid = pv; pv = null; } var g = []; grid.forEach(function (t) { g[t.id] = t; }); grid = g; trace = E.rollTrace(grid, n); if (trace.ok) startBall(); },
       get won() { return won; }, get busy() { return busy || !!(ball && !won); }
@@ -1054,6 +1171,8 @@
     var n = L.n, cells = n * n, K = L.dots.length, j;
     var endColor = new Int16Array(cells); for (j = 0; j < cells; j++) endColor[j] = -1;
     L.dots.forEach(function (d, k) { endColor[d.a] = k; endColor[d.b] = k; });
+    var wall = new Uint8Array(cells), open = cells;   // "Walls" twist: squares lines can't use
+    (L.walls || []).forEach(function (c) { if (c >= 0 && c < cells && !wall[c]) { wall[c] = 1; open--; } });
     function valid(ps) {
       if (!Array.isArray(ps) || ps.length !== K) return false;
       var used = new Uint8Array(cells);
@@ -1061,7 +1180,7 @@
         var p = ps[k]; if (!Array.isArray(p)) return false;
         for (var i = 0; i < p.length; i++) {
           var c = p[i];
-          if (typeof c !== 'number' || c < 0 || c >= cells || c !== Math.floor(c) || used[c]) return false;
+          if (typeof c !== 'number' || c < 0 || c >= cells || c !== Math.floor(c) || used[c] || wall[c]) return false;
           used[c] = 1;
           if (i === 0 && endColor[c] !== k) return false;
           if (i > 0 && !E.adjacent(p[i - 1], c, n)) return false;
@@ -1078,7 +1197,7 @@
     }
     function owners() { var o = new Int16Array(cells); for (var i = 0; i < cells; i++) o[i] = -1; paths.forEach(function (p, k) { p.forEach(function (c) { o[c] = k; }); }); return o; }
     function filledCount() { var o = owners(), f = 0; for (var i = 0; i < cells; i++) if (o[i] >= 0) f++; return f; }
-    function allDone() { for (var k = 0; k < K; k++) if (!complete(k)) return false; return filledCount() === cells; }
+    function allDone() { for (var k = 0; k < K; k++) if (!complete(k)) return false; return filledCount() === open; }
     if (opt.done) {
       if (saved && valid(saved.paths)) paths = saved.paths.map(function (p) { return p.slice(); });
       if (!allDone()) paths = L.sol.map(function (s) { return s.slice(); });
@@ -1098,7 +1217,7 @@
     }
     function extend(next) {
       var p = paths[active], head = p[p.length - 1];
-      if (!E.adjacent(head, next, n)) return false;
+      if (!E.adjacent(head, next, n) || wall[next]) return false;
       if (p.length >= 2 && p[p.length - 2] === next) { p.pop(); return true; }
       var idx = p.indexOf(next); if (idx >= 0) { p.length = idx + 1; return true; }
       if (complete(active)) return false;
@@ -1122,7 +1241,7 @@
     function check() {
       var all = true; for (var k = 0; k < K; k++) if (!complete(k)) { all = false; break; }
       if (!all) { warned = ''; return; }
-      if (filledCount() === cells) { won = true; api.solved({ text: 'Every dot is connected.' }); }
+      if (filledCount() === open) { won = true; api.solved({ text: 'Every dot is connected.' }); }
       else { var sig = JSON.stringify(paths); if (warned !== sig) { warned = sig; api.toast('Nice! Now fill every dot to finish', '✨'); } }
     }
     return {
@@ -1132,6 +1251,13 @@
         function cx(c) { return x0 + (c % n) * cs + cs / 2; }
         function cy(c) { return y0 + ((c / n) | 0) * cs + cs / 2; }
         for (i = 0; i < cells; i++) {
+          if (wall[i]) {   // a wall square
+            var wx = x0 + (i % n) * cs, wy = y0 + ((i / n) | 0) * cs;
+            ctx.fillStyle = C.tile_fixed; rr(ctx, wx + 2, wy + 2, cs - 4, cs - 4, cs * 0.18); ctx.fill();
+            ctx.strokeStyle = alpha(C.fg, 0.08); ctx.lineWidth = Math.max(1, cs * 0.04);
+            ctx.beginPath(); ctx.moveTo(wx + cs * 0.3, wy + cs * 0.3); ctx.lineTo(wx + cs * 0.7, wy + cs * 0.7); ctx.moveTo(wx + cs * 0.7, wy + cs * 0.3); ctx.lineTo(wx + cs * 0.3, wy + cs * 0.7); ctx.stroke();
+            continue;
+          }
           if (o[i] >= 0) {
             ctx.fillStyle = alpha(PAL[L.dots[o[i]].c], won ? 0.22 : 0.14);
             rr(ctx, x0 + (i % n) * cs + 2, y0 + ((i / n) | 0) * cs + 2, cs - 4, cs - 4, cs * 0.22); ctx.fill();
@@ -1223,7 +1349,7 @@
       snapshot: clone,
       restore: function (s) { paths = s.map(function (p) { return p.slice(); }); },
       serialize: function () { return { paths: clone() }; },
-      stats: function () { var d = 0; for (var k = 0; k < K; k++) if (complete(k)) d++; return ' · Pairs <b>' + d + '/' + K + '</b> · Filled <b>' + Math.round(filledCount() / cells * 100) + '%</b>'; },
+      stats: function () { var d = 0; for (var k = 0; k < K; k++) if (complete(k)) d++; return ' · Pairs <b>' + d + '/' + K + '</b> · Filled <b>' + Math.round(filledCount() / open * 100) + '%</b>'; },
       debugSolve: function () { paths = L.sol.map(function (s) { return s.slice(); }); check(); api.redraw(); },
       autoSolve: function () {
         if (won) return;
@@ -1331,7 +1457,7 @@
   var EMO = { '✨': 'sparkles', '⛳': 'flag', '💡': 'lightbulb', '💪': 'zap', '🪄': 'wand-sparkles', '🧠': 'brain', '🌿': 'leaf', '🌟': 'star',
     '⏭': 'skip-forward', '📷': 'camera', '⭐': 'star', '🏅': 'medal', '⏳': 'hourglass', '👀': 'eye', 'ℹ️': 'info', '🎁': 'gift', '🔒': 'lock',
     '🔓': 'lock-open', '🔈': 'volume-x', '🔥': 'flame', '🔗': 'link', '🖼': 'image', '💾': 'save', '✅': 'circle-check', '⚠️': 'triangle-alert',
-    '🏁': 'flag', '📺': 'monitor-play', '🎉': 'party-popper', '☕': 'coffee', '🌙': 'moon', '🏆': 'trophy', '👋': 'hand', '⚡': 'zap', '🧩': 'puzzle' };
+    '🏁': 'flag', '📺': 'monitor-play', '🎉': 'party-popper', '☕': 'coffee', '🌙': 'moon', '🏆': 'trophy', '👋': 'hand', '⚡': 'zap', '🧩': 'puzzle', '🧭': 'compass', '🗺': 'map' };
   function ico(name, cls) { if (!window.TTIcon) return ''; return TTIcon(EMO[name] || name, cls); }
   function toast(msg, icon, ms) {
     var t = $('#toast'); $('#toast-tx').textContent = msg; $('#toast-ic').innerHTML = icon ? ico(icon) : '';
@@ -1350,7 +1476,7 @@
     },
     say: function (key, msg, icon) { if (this.shown[key]) return; this.shown[key] = 1; toast(msg, icon, 5000); },
     check: function (t) {
-      if (!Play.ctrl || Play.won || Play.mode === 'view' || DEMO) return;
+      if (!Play.ctrl || Play.won || Play.mode === 'view' || DEMO || !D().settings.tips) return;
       var name = D().name, g = Store.g(Play.id), G = GAMES[Play.id].name, total = D().solved;
       if (t === 60) this.say('t60', this.tips[Play.id], '💡');
       else if (t === 150) this.say('t150', g.solvedN > 0
@@ -1369,10 +1495,13 @@
     // standard: reminders at 90, 120, 150 min. "Frequent breaks": also at 30 and 60 min. Puzzles pause at 3 hours.
     var STD = [{ at: 90 * 60, wait: 10 }, { at: 120 * 60, wait: 20 }, { at: 150 * 60, wait: 30 }];
     var FREQ = [{ at: 30 * 60, wait: 10 }, { at: 60 * 60, wait: 10 }, { at: 90 * 60, wait: 15 }, { at: 120 * 60, wait: 20 }, { at: 150 * 60, wait: 30 }];
-    var LOCK = 180 * 60, BREAK = 30 * 60, IDLE = 120 * 1000, KEY = 'tiletile:session';
+    var BREAK = 30 * 60, IDLE = 120 * 1000, KEY = 'tiletile:session';
+    // daily limit (Settings, 1–5 hours, counted over the whole day). When it's reached the puzzles pause once;
+    // after closing and opening the app you can play again, with a gentle warning on Home and in the game.
+    function lockSec() { return (D().settings.limitH || 3) * 3600; }
     function list() { return D().settings.frequent ? FREQ : STD; }
     var ss = null; try { ss = DEMO ? null : window.sessionStorage; if (ss) { ss.setItem('tiletile:t', '1'); ss.removeItem('tiletile:t'); } } catch (e) { ss = null; }
-    function fresh() { return { play: 0, shown: 0, locked: false, hiddenAt: 0, pending: -1, kid: 0, kidPending: false, day: dayKey() }; }
+    function fresh() { return { play: 0, shown: 0, locked: false, hiddenAt: 0, pending: -1, kid: 0, kidPending: false, day: dayKey(), start: Today.total() }; }
     var s = fresh();
     try {
       var x = ss && JSON.parse(ss.getItem(KEY) || 'null');
@@ -1381,6 +1510,7 @@
         if (!x.shown && x.stage > 0 && STD[x.stage - 1]) s.shown = STD[x.stage - 1].at;
         s.locked = !!x.locked; s.hiddenAt = +x.hiddenAt || 0; s.pending = (typeof x.pending === 'number') ? x.pending : -1;
         s.kid = Math.max(0, +x.kid || 0); s.kidPending = !!x.kidPending; s.day = typeof x.day === 'string' ? x.day : dayKey();
+        s.start = typeof x.start === 'number' ? Math.max(0, x.start) : Today.total();
       }
     } catch (e) {}
     if ((s.hiddenAt && Date.now() - s.hiddenAt >= BREAK) || s.day !== dayKey()) s = fresh();   // a 30-minute break or a new day starts fresh
@@ -1404,7 +1534,11 @@
       upd(); cdTimer = setInterval(upd, 250);
     }
     function closeBreak() { clearInterval(cdTimer); $('#modal-break').hidden = true; modal = false; s.pending = -1; persist(); }
-    function showLock() { modal = true; $('#modal-lock').hidden = false; blurAll(); }
+    function showLock() {
+      modal = true; var h = D().settings.limitH;
+      $('#lk-text').textContent = 'You\'ve played for ' + fmtDur(Today.total()) + ' today — your daily limit is ' + h + ' hour' + (h === 1 ? '' : 's') + '. Puzzles are paused so you can rest. Your progress is saved.';
+      $('#modal-lock').hidden = false; blurAll();
+    }
     function showKid() {
       modal = true; s.kidPending = true; persist();
       $('#kid-text').textContent = 'Great playing, ' + (D().name || 'friend') + '! ' + D().settings.safeBreak + ' minutes of puzzles — rest your eyes, stretch, look far away for a moment.';
@@ -1435,7 +1569,7 @@
       tick: function () {
         if (s.day !== dayKey()) this.newDay();
         s.play++;
-        if (s.play >= LOCK) { s.locked = true; persist(); showLock(); return; }
+        if (!s.locked && s.start < lockSec() && Today.total() >= lockSec()) { s.locked = true; persist(); showLock(); return; }
         var L0 = list();
         for (var i = 0; i < L0.length; i++) if (L0[i].at > s.shown) { if (s.play >= L0[i].at) { s.shown = L0[i].at; showBreak(L0[i]); return; } break; }
         if (s.play % 5 === 0) persist();
@@ -1458,11 +1592,20 @@
         renderHome();
       },
       checkDay: function () { if (s.day !== dayKey()) this.newDay(); },
+      // over today's limit (after the pause): play is allowed, with a warning
+      over: function () { return !Safe.on && Today.total() >= lockSec(); },
+      // the limit was changed in Settings
+      recheck: function () {
+        if (s.locked && Today.total() < lockSec()) { s.locked = false; if (!$('#modal-lock').hidden) { $('#modal-lock').hidden = true; modal = false; } }
+        persist();
+      },
+      limitSec: lockSec,
       input: function () { lastInput = Date.now(); },
       get modal() { return modal; },
       get locked() { return s.locked && !Safe.on; },
       get played() { return s.play; },
-      debugSet: function (sec) { s.play = sec; s.shown = 0; list().forEach(function (r) { if (sec >= r.at) s.shown = r.at; }); s.locked = false; persist(); },
+      debugSet: function (sec) { s.play = sec; s.shown = 0; list().forEach(function (r) { if (sec >= r.at) s.shown = r.at; }); s.locked = false; var tr = Today.row(); tr[0] = sec; tr[1] = tr[2] = tr[3] = 0; s.start = 0; persist(); },
+      debugToday: function (sec, mode) { var r = Today.row(); r[0] = sec; r[1] = r[2] = r[3] = 0; s.start = mode === 'reopen' ? sec : mode ? s.start : 0; s.locked = false; persist(); Store.save(); },
       debugKid: function (sec) { s.kid = sec; persist(); },
       debugBreakAgo: function (ms) { s.hiddenAt = Date.now() - ms; persist(); },
       debugDay: function (d) { s.day = d; persist(); }
@@ -1479,6 +1622,32 @@
     g.st = s.slice(0, l - 1) + String(v) + s.slice(l);
   }
   function wasSkipped(g, l) { return g.st.charAt(l - 1) === 'k'; }
+  // why a finished level has fewer than ★★★ (shown under the level, like "Skipped")
+  function starWhy(id, g, l, stars) {
+    if (stars >= 3 || stars < 0) return '';
+    var rec = recordOf(g, l), bits = [];
+    if (rec && rec.s === stars) {
+      if (id === 'roll' && rec.o && rec.c < rec.o) bits.push('the ball got ' + rec.c + ' of ' + rec.o + ' stars');
+      if (rec.h) bits.push(rec.h + ' hint' + (rec.h === 1 ? '' : 's') + ' or Solve used');
+    }
+    var txt = bits.length ? bits.join(' · ') : (id === 'roll' ? 'stars were missed or help was used' : 'help was used (a hint or Solve)');
+    return ico('info') + ' Why ' + starStr(stars) + ': ' + txt + '. Replay for ★★★';
+  }
+  // today's play time, the games, and a few kind tips (from the warning on Home or next to the level)
+  var TimeInfo = {
+    TIPS: ['Look at something far away for 20 seconds.', 'Stand up, stretch your back and shoulders.', 'Drink a glass of water.', 'Close your eyes and take five slow breaths.', 'Take a short walk — the puzzles will wait.', 'Blink often and relax your eyes.'],
+    show: function () {
+      var tt = Today.total(), top = Today.top(), h = D().settings.limitH, r = Today.row(), html = '';
+      $('#tm-title').textContent = Limits.over() ? 'Time for a rest' : 'Your play today';
+      $('#tm-text').textContent = 'You\'ve played ' + fmtDur(tt) + ' today' + (Limits.over() ? ', over your ' + h + '-hour limit' : '') + '.' + (top ? ' Most played: ' + GAMES[top].name + '.' : '');
+      ORDER.forEach(function (g, i) { if (r[i] || r[4 + i]) html += '<div class="tm-g"><i style="background:' + GAMES[g].color + '"></i><b>' + GAMES[g].name + '</b><span>' + fmtDur(r[i]) + (r[4 + i] ? ' · ' + r[4 + i] + ' solved' : '') + '</span></div>'; });
+      $('#tm-games').innerHTML = html;
+      var tips = this.TIPS.slice(), pickT = []; while (pickT.length < 3) pickT.push(tips.splice(Math.floor(Math.random() * tips.length), 1)[0]);
+      $('#tm-tips').innerHTML = pickT.map(function (t) { return '<li>' + ico('check') + t + '</li>'; }).join('');
+      $('#modal-time').hidden = false; blurAll();
+    },
+    close: function () { $('#modal-time').hidden = true; }
+  };
   function starsFor(id, info, hints) {
     var cap = Math.max(1, 3 - (hints || 0));                      // no hints ★★★ · 1 hint ★★ · more ★
     if (id === 'roll' && info.of) return Math.min(cap, Math.round(3 * (info.stars || 0) / info.of));   // Roll: stars you rolled over
@@ -1603,7 +1772,12 @@
       this.won = mode === 'view';
       Store.save(); Coach.reset();
       $('#g-name').textContent = GAMES[id].name + (mode === 'replay' ? ' · Replay' : '');
-      $('#g-level').textContent = 'Level ' + level;
+      // big level numbers: "Level" moves up next to the game name so the number stays centred and readable
+      var bigLv = level >= 10000;
+      $('#g-level').textContent = (bigLv ? '' : 'Level ') + level.toLocaleString('en-US');
+      if (bigLv) $('#g-name').textContent += ' · Level';
+      $('#btn-levels').classList.toggle('long', level >= 1000 && level < 100000); $('#btn-levels').classList.toggle('xlong', level >= 100000);
+      World.apply(id, level, L);
       buildTools();
       if (screen !== 'game') { showScreen('game'); try { history.pushState({ g: 1 }, ''); } catch (e) {} }
       resize(); this.stats();
@@ -1614,7 +1788,7 @@
     exit: function () {
       if (screen !== 'game' || this.skipping) return;
       this.persistNow(); this.ctrl = null; this.token = null; clearTimeout(this.winT);
-      closeSheet(true); showScreen('home'); renderHome();
+      World.apply(null); closeSheet(true); showScreen('home'); renderHome();
       if (Ads) Ads.screen(Safe.on ? 'safe' : 'home');
       if (history.state && history.state.g) { try { history.back(); } catch (e) {} }
     },
@@ -1634,7 +1808,10 @@
         var rec = recordOf(g, this.level), sk = wasSkipped(g, this.level), stars = starOf(g, this.level);
         el.innerHTML = sk ? '<span class="skip-tag">' + ico('skip-forward') + ' Skipped</span> · Replay it to earn ★★★'
           : '<span class="done-tag">' + ico('circle-check') + ' Completed</span> · <b class="stars">' + starStr(stars) + '</b>' + (rec ? ' · Best <b>' + rec.m + '</b> move' + (rec.m === 1 ? '' : 's') + ' · <b>' + fmtTime(rec.t) + '</b>' : '');
+        var why = sk ? '' : starWhy(this.id, g, this.level, stars);
+        if (why) el.innerHTML += '<span class="why">' + why + '</span>';
       } else el.innerHTML = 'Moves <b>' + this.moves + '</b> · <b>' + fmtTime(this.time) + '</b>' + this.ctrl.stats();
+      $('#g-warn').hidden = !Limits.over() || DEMO;
       this.tools();
     },
     tools: function () {
@@ -1703,6 +1880,8 @@
         var stars = starsFor(this.id, info, this.hints), had = lv < g.max ? starOf(g, lv) : -1;
         out.stars = stars; out.oldStars = had;
         var rec = { l: lv, m: this.moves, t: this.time, h: this.hints, s: stars, st: null };
+        if (this.id === 'roll' && info.of) { rec.c = info.stars || 0; rec.o = info.of; }   // to explain missing stars later
+        Today.solved(this.id);
         try { rec.st = this.ctrl.serialize(); } catch (e) {}
         var old = recordOf(g, lv);
         if (!old) g.done.push(rec);
@@ -1941,7 +2120,18 @@
       if (a[k] != null) delete a[k]; else { a[k] = 0.5; D().settings.ambMute = false; }
       Store.save(); this.started = true; this.sync(); this.render(); this.btn();
     },
-    preset: function (keys) { var a = {}; keys.forEach(function (k) { a[k] = 0.5; }); D().settings.amb = a; D().settings.ambMute = false; Store.save(); this.started = true; this.sync(); this.render(); this.btn(); },
+    // the ready mix that is playing right now (exactly its sounds, not muted), or ''
+    activePreset: function () {
+      var on = Object.keys(D().settings.amb).sort().join(','), hit = '';
+      if (!on || D().settings.ambMute) return '';
+      Array.prototype.forEach.call(document.querySelectorAll('#amb-presets [data-p]'), function (b) { if (b.getAttribute('data-p').split(',').sort().join(',') === on) hit = b.getAttribute('data-p'); });
+      return hit;
+    },
+    // tap a ready mix to play it, tap it again to turn it off
+    preset: function (keys) {
+      if (this.activePreset() === keys.join(',')) { this.offAll(); return; }
+      var a = {}; keys.forEach(function (k) { a[k] = 0.5; }); D().settings.amb = a; D().settings.ambMute = false; Store.save(); this.started = true; this.sync(); this.render(); this.btn();
+    },
     offAll: function () { D().settings.amb = {}; Store.save(); this.sync(); this.render(); this.btn(); },
     setVol: function (k, v) { D().settings.amb[k] = v; Store.save(); this.S.volume(k, v); },
     mute: function (m) { D().settings.ambMute = m; Store.save(); this.started = true; this.sync(); this.render(); this.btn(); },
@@ -1949,6 +2139,8 @@
       var on = this.count() && !D().settings.ambMute;
       Array.prototype.forEach.call(document.querySelectorAll('.amb-btn'), function (b) { b.classList.toggle('on', !!on); });
       var v = $('#set-amb'); if (v) v.textContent = !this.ok() ? 'Not on this device' : D().settings.ambMute ? 'Muted' : this.count() ? this.count() + ' on' : 'Off';
+      var ap = this.activePreset();
+      Array.prototype.forEach.call(document.querySelectorAll('#amb-presets [data-p]'), function (b) { var on2 = b.getAttribute('data-p') === ap; b.classList.toggle('on', on2); b.setAttribute('aria-pressed', on2); });
     },
     render: function () {
       var self = this, html = '', S = this.S;
@@ -2009,7 +2201,11 @@
   cv.addEventListener('pointercancel', endPointer);
   cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   function visible(el) { return !!(el && el.getClientRects && el.getClientRects().length); }
+  // while the opening animation or the glass lock plays, nothing behind it reacts
+  function overlayBusy() { var sp = document.getElementById('splash'); return (sp && !sp.classList.contains('open')) || !$('#glass').hidden; }
+  function modalOpen() { return !!document.querySelector('.modal:not([hidden])'); }
   document.addEventListener('keydown', function (e) {
+    if (overlayBusy()) { e.preventDefault(); return; }
     Limits.input();
     var a = document.activeElement;
     if (e.key === 'Enter' || e.key === ' ') {
@@ -2019,8 +2215,8 @@
       if (a && a !== document.body && (!visible(a) || (sheetOpen && !a.closest('#' + sheetOpen)))) { e.preventDefault(); blurAll(); }
       return;
     }
-    if (e.key === 'Escape') { if (!$('#modal-install').hidden) { InstallAsk.close(); return; } if (!$('#modal-gate').hidden) { Gate.close(); return; } if (sheetOpen && sheetOpen !== 'sheet-win') closeSheet(); else if (screen === 'game' && !sheetOpen) goBack(); return; }
-    if (screen !== 'game' || sheetOpen || Limits.modal || !Play.ctrl || !$('#modal-name').hidden || !$('#modal-install').hidden || Play.skipping) return;
+    if (e.key === 'Escape') { if (!$('#modal-time').hidden) { TimeInfo.close(); return; } if (!$('#modal-install').hidden) { InstallAsk.close(); return; } if (!$('#modal-gate').hidden) { Gate.close(); return; } if (sheetOpen && sheetOpen !== 'sheet-win') closeSheet(); else if (screen === 'game' && !sheetOpen) goBack(); return; }
+    if (screen !== 'game' || sheetOpen || Limits.modal || modalOpen() || !Play.ctrl || !$('#modal-name').hidden || !$('#modal-install').hidden || Play.skipping) return;
     if ((e.metaKey || e.ctrlKey) && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); Play.undo(); return; }
     if (/^Arrow/.test(e.key)) { e.preventDefault(); if (!Play.ctrl.busy && !Play.won) Play.ctrl.key(e.key); }
     else if (e.key === 'h' || e.key === 'H') Play.hint();
@@ -2065,6 +2261,123 @@
   $('#scrim').addEventListener('click', function () { if (sheetOpen !== 'sheet-win') closeSheet(); });
   Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (b) { b.addEventListener('click', function () { closeSheet(); }); });
 
+  /* ---- Stats: play time and levels solved per day, as a chart or a calendar ---- */
+  var Stats = {
+    range: 30, game: 'all', view: 'chart', month: null, sel: null, buckets: [],
+    MONTHS: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+    open: function () {
+      var n = new Date(); this.month = [n.getFullYear(), n.getMonth()]; this.sel = null;
+      openSheet('sheet-stats'); this.render();
+    },
+    key: function (d) { return dayKey(d.getTime()); },
+    dayAt: function (back) { var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate() - back); },
+    row: function (k) { return D().hist[k] || [0, 0, 0, 0, 0, 0, 0, 0]; },
+    gi: function () { return this.game === 'all' ? -1 : ORDER.indexOf(this.game); },
+    tsum: function (r) { var g = this.gi(); return g < 0 ? r[0] + r[1] + r[2] + r[3] : r[g]; },
+    ssum: function (r) { var g = this.gi(); return g < 0 ? r[4] + r[5] + r[6] + r[7] : r[4 + g]; },
+    days: function () {
+      var n = this.range;
+      if (!n) { var ks = Object.keys(D().hist).sort(), first = ks[0] || dayKey(), a = first.split('-'), f = new Date(+a[0], +a[1] - 1, +a[2]); n = Math.max(7, Math.min(HIST_DAYS, Math.round((this.dayAt(0) - f) / 864e5) + 1)); }
+      var out = []; for (var i = n - 1; i >= 0; i--) out.push(this.key(this.dayAt(i)));
+      return out;
+    },
+    topOf: function (r) { var b = -1; for (var i = 0; i < 4; i++) if (r[i] > 0 && (b < 0 || r[i] > r[b])) b = i; return b < 0 ? null : ORDER[b]; },
+    pretty: function (k) { var a = k.split('-'); return new Date(+a[0], +a[1] - 1, +a[2]).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }); },
+    render: function () {
+      var self = this, ks = this.days(), tot = 0, sol = 0, played = 0, best = null, sumR = [0, 0, 0, 0, 0, 0, 0, 0];
+      ks.forEach(function (k) { var r = self.row(k), t = self.tsum(r); tot += t; sol += self.ssum(r); if (t > 0) played++; if (!best || t > best[1]) best = [k, t]; for (var i = 0; i < 8; i++) sumR[i] += r[i]; });
+      var streak = 0; for (var b = 0; b < HIST_DAYS; b++) { var t2 = this.tsum(this.row(this.key(this.dayAt(b)))); if (t2 > 0) streak++; else if (b > 0) break; }
+      var topG = this.game === 'all' ? this.topOf(sumR) : this.game;
+      var tiles = [['clock', 'Time played', fmtDur(tot)], ['trophy', 'Levels solved', sol], ['timer', 'Daily average', fmtDur(Math.round(tot / Math.max(1, ks.length)))],
+        ['flame', 'Day streak', streak + (streak === 1 ? ' day' : ' days')], ['star', 'Best day', best && best[1] ? fmtDur(best[1]) : '—'], ['target', this.game === 'all' ? 'Most played' : 'Days played', this.game === 'all' ? (topG ? GAMES[topG].name : '—') : played]];
+      $('#st-tiles').innerHTML = tiles.map(function (t) { return '<div class="st-tile">' + ico(t[0]) + '<b>' + t[2] + '</b><span>' + t[1] + '</span></div>'; }).join('');
+      ['#st-range', '#st-game', '#st-view'].forEach(function (s, i) {
+        var v = [String(self.range), self.game, self.view][i];
+        Array.prototype.forEach.call(document.querySelectorAll(s + ' button'), function (bt) { bt.classList.toggle('on', bt.getAttribute('data-v') === v); });
+      });
+      $('#st-chart-wrap').hidden = this.view !== 'chart'; $('#st-cal-wrap').hidden = this.view !== 'cal';
+      if (this.view === 'chart') this.chart(ks); else this.cal();
+      $('#st-legend').innerHTML = (this.game === 'all' ? ORDER : [this.game]).map(function (g) { return '<span><i style="background:' + GAMES[g].color + '"></i>' + GAMES[g].name + '</span>'; }).join('');
+      var gh = ''; ORDER.forEach(function (g, i) {
+        var share = tot && self.game === 'all' ? Math.round(sumR[i] / Math.max(1, sumR[0] + sumR[1] + sumR[2] + sumR[3]) * 100) : 0;
+        gh += '<div class="row st-g"><span class="rl"><i class="sq" style="--c:' + GAMES[g].color + '">' + ICONS[g] + '</i>' + GAMES[g].name + '</span><span class="muted">' + fmtDur(sumR[i]) + ' · ' + sumR[4 + i] + ' solved' + (share ? ' · ' + share + '%' : '') + '</span></div>';
+      });
+      $('#st-games').innerHTML = gh;
+      this.detail();
+    },
+    // chart buckets: days (up to a month), weeks (up to 4 months), then months
+    chart: function (ks) {
+      var self = this, bk = [], per = ks.length <= 31 ? 1 : ks.length <= 120 ? 7 : 0, i;
+      if (per) { for (i = 0; i < ks.length; i += per) bk.push(ks.slice(i, i + per)); }
+      else { var cur = null; ks.forEach(function (k) { var m = k.slice(0, 7); if (!cur || cur.m !== m) { cur = { m: m, k: [] }; bk.push(cur.k); } cur.k.push(k); }); }
+      this.buckets = bk;
+      var cv = $('#st-chart'), W = cv.parentNode.clientWidth || 320, H = 200, dpr = Math.min(3, window.devicePixelRatio || 1);
+      cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+      var g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+      var vals = bk.map(function (b) { var v = [0, 0, 0, 0]; b.forEach(function (k) { var r = self.row(k); for (var j = 0; j < 4; j++) v[j] += r[j]; }); return v; });
+      var gsel = this.gi(), max = 60;
+      vals.forEach(function (v) { var s = gsel < 0 ? v[0] + v[1] + v[2] + v[3] : v[gsel]; if (s > max) max = s; });
+      var L = 44, T = 10, B = 24, cw = (W - L - 6) / bk.length, bw = Math.max(2, Math.min(28, cw * 0.7));
+      g.font = '11px -apple-system,system-ui,sans-serif'; g.fillStyle = C.muted; g.strokeStyle = C.line; g.lineWidth = 1; g.textAlign = 'right'; g.textBaseline = 'middle';
+      for (i = 0; i <= 3; i++) { var yv = max * i / 3, y = H - B - (H - B - T) * i / 3; g.beginPath(); g.moveTo(L, y + 0.5); g.lineTo(W - 4, y + 0.5); g.stroke(); g.fillText(i ? fmtShort(yv) : '0', L - 6, y); }
+      g.textAlign = 'center'; g.textBaseline = 'top';
+      var every = Math.ceil(bk.length / 7);
+      vals.forEach(function (v, bi) {
+        var x = L + cw * bi + (cw - bw) / 2, y0 = H - B, list = gsel < 0 ? [0, 1, 2, 3] : [gsel];
+        list.forEach(function (j) {
+          if (!v[j]) return; var h = (H - B - T) * v[j] / max;
+          g.fillStyle = GAMES[ORDER[j]].color; g.globalAlpha = self.sel == null || self.sel === bi ? 1 : 0.35;
+          rr(g, x, y0 - h, bw, Math.max(1.5, h), Math.min(4, bw / 3)); g.fill(); y0 -= h;
+        });
+        g.globalAlpha = 1;
+        if (bi % every === 0 || bi === bk.length - 1 && bk.length < 9) { g.fillStyle = C.muted; g.fillText(self.label(bk[bi], per), x + bw / 2, H - B + 6); }
+      });
+    },
+    label: function (b, per) {
+      var a = b[0].split('-'), d = new Date(+a[0], +a[1] - 1, +a[2]);
+      if (per === 1) return this.buckets.length <= 7 ? d.toLocaleDateString(undefined, { weekday: 'narrow' }) : String(d.getDate());
+      if (per === 7) return d.getDate() + '/' + (d.getMonth() + 1);
+      return this.MONTHS[d.getMonth()].slice(0, 3);
+    },
+    cal: function () {
+      var self = this, y = this.month[0], m = this.month[1], first = new Date(y, m, 1), nd = new Date(y, m + 1, 0).getDate(), lead = (first.getDay() + 6) % 7, html = '', max = 60, gsel = this.gi(), today = dayKey();
+      for (var d = 1; d <= nd; d++) { var t = this.tsum(this.row(this.key(new Date(y, m, d)))); if (t > max) max = t; }
+      ['M', 'T', 'W', 'T', 'F', 'S', 'S'].forEach(function (w) { html += '<b class="cal-w">' + w + '</b>'; });
+      for (var i = 0; i < lead; i++) html += '<span></span>';
+      for (d = 1; d <= nd; d++) {
+        var k = this.key(new Date(y, m, d)), r = this.row(k), tt = this.tsum(r), top = gsel < 0 ? this.topOf(r) : (r[gsel] ? this.game : null);
+        var st = top && tt ? 'background:color-mix(in srgb,' + GAMES[top].color + ' ' + Math.round(25 + 75 * Math.min(1, tt / max)) + '%,transparent);color:#fff' : '';
+        html += '<button class="cal-d' + (k === today ? ' today' : '') + (k === this.sel ? ' sel' : '') + (k > today ? ' future' : '') + '" data-k="' + k + '" style="' + st + '" aria-label="' + this.pretty(k) + (tt ? ', ' + fmtDur(tt) : '') + '">' + d + '</button>';
+      }
+      $('#cal').innerHTML = html;
+      $('#cal-title').textContent = this.MONTHS[m] + ' ' + y;
+      var now = new Date(); $('#cal-next').disabled = y > now.getFullYear() || (y === now.getFullYear() && m >= now.getMonth());
+      var ks = Object.keys(D().hist).sort(), f = (ks[0] || today).split('-'); $('#cal-prev').disabled = y < +f[0] || (y === +f[0] && m <= +f[1] - 1);
+    },
+    // what you played on the chosen day (or bar)
+    detail: function () {
+      var el = $('#st-day'), self = this, keys = null, title = '';
+      if (this.view === 'chart' && this.sel != null && this.buckets[this.sel]) { keys = this.buckets[this.sel]; title = keys.length === 1 ? this.pretty(keys[0]) : this.pretty(keys[0]) + ' – ' + this.pretty(keys[keys.length - 1]); }
+      else if (this.view === 'cal' && typeof this.sel === 'string') { keys = [this.sel]; title = this.pretty(this.sel); }
+      if (!keys) { el.innerHTML = '<p class="muted center">Tap a ' + (this.view === 'chart' ? 'bar' : 'day') + ' to see what you played.</p>'; return; }
+      var r = [0, 0, 0, 0, 0, 0, 0, 0]; keys.forEach(function (k) { var x = self.row(k); for (var i = 0; i < 8; i++) r[i] += x[i]; });
+      var tt = r[0] + r[1] + r[2] + r[3], top = this.topOf(r), rows = '';
+      ORDER.forEach(function (g, i) { if (r[i] || r[4 + i]) rows += '<div class="tm-g"><i style="background:' + GAMES[g].color + '"></i><b>' + GAMES[g].name + '</b><span>' + fmtDur(r[i]) + (r[4 + i] ? ' · ' + r[4 + i] + ' solved' : '') + '</span></div>'; });
+      el.innerHTML = '<div class="st-day-card"><b>' + title + '</b><p>' + (tt ? fmtDur(tt) + ' played' + (top ? ' · most played: <span style="color:' + GAMES[top].color + '">' + GAMES[top].name + '</span>' : '') : 'No puzzles that day.') + '</p>' + rows + '</div>';
+    }
+  };
+  function fmtShort(s) { s = Math.round(s); return s >= 3600 ? (s / 3600).toFixed(s >= 36000 ? 0 : 1).replace('.0', '') + 'h' : Math.max(1, Math.round(s / 60)) + 'm'; }
+  $('#st-range').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; Stats.range = +b.getAttribute('data-v'); Stats.sel = null; Stats.render(); });
+  $('#st-game').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; Stats.game = b.getAttribute('data-v'); Stats.render(); });
+  $('#st-view').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; Stats.view = b.getAttribute('data-v'); Stats.sel = null; Stats.render(); });
+  $('#st-chart').addEventListener('click', function (e) {
+    var rc = this.getBoundingClientRect(), x = e.clientX - rc.left, n = Stats.buckets.length, cw = (rc.width - 50) / n, i = Math.floor((x - 44) / cw);
+    if (i >= 0 && i < n) { Stats.sel = Stats.sel === i ? null : i; Stats.render(); }
+  });
+  $('#cal').addEventListener('click', function (e) { var b = e.target.closest('.cal-d'); if (!b || b.classList.contains('future')) return; var k = b.getAttribute('data-k'); Stats.sel = Stats.sel === k ? null : k; Stats.render(); });
+  $('#cal-prev').addEventListener('click', function () { var m = Stats.month; Stats.month = m[1] ? [m[0], m[1] - 1] : [m[0] - 1, 11]; Stats.sel = null; Stats.render(); });
+  $('#cal-next').addEventListener('click', function () { var m = Stats.month; Stats.month = m[1] < 11 ? [m[0], m[1] + 1] : [m[0] + 1, 0]; Stats.sel = null; Stats.render(); });
+
   /* ---- Home ---- */
   function rankOf(n) {
     var R = [[0, 'Newcomer'], [10, 'Tile Rookie'], [25, 'Puzzle Explorer'], [50, 'Pattern Seeker'], [100, 'Logic Pro'], [200, 'Mind Bender'], [350, 'Tile Master'], [500, 'Grandmaster'], [1000, 'Legend']];
@@ -2095,10 +2408,10 @@
     $('#badges-sub').textContent = sub;
     var tip = $('#badge-tip');
     if (pend && pend.kind === 'balance' && !Safe.on) { tip.hidden = false; $('#badge-tip-tx').textContent = Badges.say(pend); } else tip.hidden = true;
-    var tt = Today.total(), top = Today.top();
-    $('#today-sub').textContent = tt < 60 ? (tt ? 'Under a minute so far' : 'Nothing yet — pick a game') : fmtDur(tt) + ' played' + (top ? ' · most: ' + GAMES[top].name : '');
-    var tb = ''; ORDER.forEach(function (g) { var v = Today.get().t[g] || 0; tb += '<i style="--c:' + GAMES[g].color + ';--h:' + (tt ? Math.max(v ? 0.12 : 0.04, v / Math.max(1, Today.get().t[top] || 1)) : 0.04) + '" title="' + GAMES[g].name + ' ' + fmtDur(v) + '"></i>'; });
-    $('#today-bars').innerHTML = tb;
+    // over today's limit: a warning row (tap it for today's time and some rest tips)
+    var wr = $('#warn-row'), over = Limits.over() && !Limits.locked;
+    wr.hidden = !over;
+    if (over) $('#warn-sub').textContent = fmtDur(Today.total()) + ' played today · your limit is ' + D().settings.limitH + 'h. Tap for tips.';
     var pill = $('#session-pill');
     if (Limits.locked) { pill.hidden = false; pill.textContent = 'Puzzles are paused. Close the app and come back later.'; }
     else if (Limits.played >= 60) { pill.hidden = false; pill.textContent = 'Played ' + Math.floor(Limits.played / 60) + ' min this session'; }
@@ -2452,13 +2765,15 @@
     $('#set-sound').checked = s.sound; $('#set-haptics').checked = s.haptics; $('#set-numbers').checked = s.numbers;
     $('#set-safe').checked = Safe.on; $('#set-safeanim').checked = s.safeAnim; $('#set-frequent').checked = s.frequent; $('#set-splash').checked = s.splash; $('#set-lessmo').checked = s.lessmo;
     Array.prototype.forEach.call(document.querySelectorAll('#set-safebreak button'), function (b) { b.classList.toggle('on', +b.getAttribute('data-v') === s.safeBreak); });
+    Array.prototype.forEach.call(document.querySelectorAll('#set-limit button'), function (b) { b.classList.toggle('on', +b.getAttribute('data-v') === s.limitH); });
+    $('#set-tips').checked = s.tips;
     $('#safe-note').textContent = 'A calm, locked mode: only the puzzles work — no hints, skips, sharing, ads or settings. Back needs 4 taps, and a short break comes every ' + s.safeBreak + ' minutes. Turning it off asks a quick question. Handy when you lend your phone, too.';
     Amb.btn();
     Array.prototype.forEach.call(document.querySelectorAll('#set-theme button'), function (b) { b.classList.toggle('on', b.getAttribute('data-v') === s.theme); });
     $('#row-haptics').hidden = !canVibrate;
     $('#set-solved').textContent = D().solved;
     var m = Math.floor(Limits.played / 60), H = CFG.hints;
-    $('#session-note').textContent = 'This session: ' + m + ' min. Break reminders come at ' + (s.frequent ? '30, 60, 90, ' : '90, ') + '120 and 150 minutes, and puzzles pause at 3 hours. When all ' + H.max + ' hints are used they refill on their own: the first after ' + H.firstMinutes + ' min, then one every ' + H.nextMinutes + ' min.' + (Store.persistent ? '' : ' Progress can\'t be saved in this browser mode.');
+    $('#session-note').textContent = 'This session: ' + m + ' min. Break reminders come at ' + (s.frequent ? '30, 60, 90, ' : '90, ') + '120 and 150 minutes. Today: ' + fmtDur(Today.total()) + ' — puzzles pause once at your daily limit (' + s.limitH + 'h); open the app again to keep playing. When all ' + H.max + ' hints are used they refill on their own: the first after ' + H.firstMinutes + ' min, then one every ' + H.nextMinutes + ' min.' + (Store.persistent ? '' : ' Progress can\'t be saved in this browser mode.');
     $('#btn-install').hidden = isStandalone() || NATIVE || ELECTRON;
     $('#about').textContent = CFG.appName + ' ' + CFG.version + ' · Free · No tracking · Works offline';
     resetArm = false; $('#btn-reset span').textContent = 'Reset all progress';
@@ -2472,6 +2787,14 @@
   $('#set-frequent').addEventListener('change', function () { D().settings.frequent = this.checked; Store.save(); renderSettings(); });
   $('#set-splash').addEventListener('change', function () { D().settings.splash = this.checked; Store.save(); });
   $('#set-lessmo').addEventListener('change', function () { D().settings.lessmo = this.checked; Store.save(); applyMotion(); });
+  $('#set-tips').addEventListener('change', function () { D().settings.tips = this.checked; Store.save(); });
+  $('#set-limit').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; D().settings.limitH = +b.getAttribute('data-v'); Store.save(); Limits.recheck(); renderSettings(); renderHome(); });
+  $('#btn-stats').addEventListener('click', function () { Stats.open(); });
+  $('#hello-sub').addEventListener('click', function () { if (Safe.on) return; Stats.open(); });
+  $('#warn-row').addEventListener('click', function () { TimeInfo.show(); });
+  $('#g-warn').addEventListener('click', function () { TimeInfo.show(); });
+  $('#tm-ok').addEventListener('click', function () { TimeInfo.close(); });
+  $('#tm-rest').addEventListener('click', function () { TimeInfo.close(); if (screen === 'game') Play.exit(); });
   $('#set-safebreak').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; D().settings.safeBreak = +b.getAttribute('data-v'); Store.save(); renderSettings(); });
   $('#btn-sounds').addEventListener('click', function () { closeSheet(true); openSounds(); });
   $('#btn-safe').addEventListener('click', function () { this.blur(); if (Safe.on) Safe.block(); else Safe.turnOn(); });
@@ -2581,7 +2904,7 @@
     if (Limits.kidCounting()) { Limits.kidTick(); Today.add(Play.id); if (playing) { Play.time++; Play.stats(); if (Play.time % 10 === 0) Play.persist(); } return; }
     if (DEMO) { if (playing && screen === 'game' && !document.hidden && !sheetOpen) { Play.time++; Play.stats(); } return; }
     if (!Limits.counting()) return;
-    Limits.tick(); Today.add(Play.id);
+    Today.add(Play.id); Limits.tick();
     if (Play.ctrl && !Play.won && Play.mode !== 'view') { Play.time++; Play.stats(); Coach.check(Play.time); if (Play.time % 10 === 0) Play.persist(); }
   }, 1000);
   document.addEventListener('visibilitychange', function () { if (document.hidden) Play.persistNow(); });
@@ -2600,10 +2923,10 @@
   // opening animation (like Tune Tune): the logo pops, then the screen opens from the middle
   (function () {
     var sp = $('#splash'); if (!sp) return;
-    var off = DEMO || !D().settings.splash || lessMotion();
+    var off = DEMO || !D().settings.splash || lessMotion() || /[?&]nosplash=1/.test(location.search);   // (nosplash: for automated checks)
     if (off) { sp.remove(); return; }
-    setTimeout(function () { sp.classList.add('open'); }, 1150);
-    setTimeout(function () { sp.remove(); }, 2000);
+    setTimeout(function () { sp.classList.add('open'); }, 1250);
+    setTimeout(function () { sp.remove(); }, 2050);
   })();
   if (Ads) { try { Ads.init(CFG.ads, { pause: function (on) { Pause.ad = !!on; }, home: $('#ad-home') }); Ads.screen(Safe.on ? 'safe' : 'home'); } catch (e) { Ads = null; } }
   if (Store.tampered()) setTimeout(function () { toast('Your saved progress looked changed, so it was reset to keep things fair.', '⚠️', 4500); }, 800);
@@ -2629,10 +2952,10 @@
   }
   if (DEBUG) {
     window.TT = {
-      Store: Store, Play: Play, Limits: Limits, Engine: E, Bank: Bank, CFG: CFG, InstallAsk: InstallAsk, makePicture: makePicture, sceneOf: sceneOf, Rotate: Rotate, installUrl: installUrl, Badges: Badges, Safe: Safe, Gate: Gate, Amb: Amb, starOf: starOf, setStar: setStar, appLink: appLink,
+      Store: Store, Play: Play, Limits: Limits, Today: Today, Stats: Stats, World: World, TimeInfo: TimeInfo, renderHome: renderHome, Engine: E, Bank: Bank, CFG: CFG, InstallAsk: InstallAsk, makePicture: makePicture, sceneOf: sceneOf, Rotate: Rotate, installUrl: installUrl, Badges: Badges, Safe: Safe, Gate: Gate, Amb: Amb, starOf: starOf, setStar: setStar, appLink: appLink,
       solve: function () { if (Play.ctrl) Play.ctrl.debugSolve(); },
       open: function (id, l, mode) { var g = Store.g(id); if (l > g.max) { g.max = l; g.solvedN = Math.max(g.solvedN, l - 1 - g.used); } Play.open(id, l, mode); },
-      tick: function (n) { for (var i = 0; i < n; i++) { Limits.checkDay(); if (Limits.kidCounting()) { Limits.kidTick(); Today.add(Play.id); } else if (Limits.counting()) { Limits.tick(); Today.add(Play.id); Play.time++; Coach.check(Play.time); } } Play.stats(); },
+      tick: function (n) { for (var i = 0; i < n; i++) { Limits.checkDay(); if (Limits.kidCounting()) { Limits.kidTick(); Today.add(Play.id); } else if (Limits.counting()) { Today.add(Play.id); Limits.tick(); Play.time++; Coach.check(Play.time); } } Play.stats(); },
       view: View, drawCard: drawCard, themes: THEMES
     };
   }

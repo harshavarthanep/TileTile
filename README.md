@@ -61,14 +61,31 @@ See **STORE-LISTING.md** (all texts to copy and paste, data-safety and age-ratin
   Content License recordings via the open-source Moodist project (no credit required; credited anyway in the app).
 - **Safe Play** (a locked, puzzles-only mode for anyone — handy when you lend your phone): back needs 4 taps, a break every 10 min (10/15/20/30), and a quick
   question to turn it off. A glass animation closes over the screen when it turns on (can be turned off).
-- **Breaks**: reminders at 90, 120 and 150 min (frequent breaks: also 30 and 60), puzzles pause at 3 hours.
-  Play time starts again after a 30-minute break **or at midnight** (a new day lifts the pause, even if the app stays open).
-- **Today** on Home: minutes / hours played today, a bar per game and the most-played game. Clears every new day.
-- **Roll stones are fixed** (screws, like the start and end), so the road has to go around them. Every level is still
-  solvable — the builder opens a stone if a loose block could otherwise get trapped.
+- **Breaks**: reminders at 90, 120 and 150 min (frequent breaks: also 30 and 60).
+- **Daily play limit** (Settings: 1–5 hours, default 3): counted over the whole day. When it's reached the puzzles pause once.
+  Closing and opening the app lets you play again, with an orange warning on Home and a warning sign next to the level;
+  tap either for today's time per game and a few tips to rest. Everything starts fresh at midnight.
+- **Your stats** (tap "… puzzles solved" on Home, or Settings → Puzzles solved): time played and levels solved per day,
+  for 7 / 30 / 90 days, a year or everything, filtered by game. Chart (tap a bar) or calendar view (each day is coloured
+  by the game you played most; tap a day). Up to 800 days are kept on the device.
+- **Roll stones**: the only fixed tiles besides the start and the goal, drawn as real boulders. Every road piece moves.
+  Every level is still solvable — the builder opens a stone if a block could otherwise get trapped.
+- **Worlds**: a new world every 50 levels (Meadow, Lagoon, Dunes, Aurora, Ember … 24 worlds, then they come back in new
+  colours) with its own board colours and a tag under the level. World 1 keeps the classic look.
+- **Twists** that keep the games fresh as you climb (each is introduced once with a short note, then mixes in):
+  Slide — art pieces (abstract pictures, from 151), mirror world (301), 7×7 (401), 8×8 (1501).
+  Roll — quarry (lots of stones, 101), long road (161), 7×7 (301).
+  Loop — mirror loops (61), dense (121), spin / upside-down symmetry (181), long loops (241), huge 8×12 boards (501).
+  Connect — walls (201), long lines (261), crowded (331), 10×10 (701).
+  Past the biggest boards the levels keep getting deeper: more stones in Roll, fewer colours and more walls in Connect,
+  more art pieces in Slide. Checked: thousands of levels in every game, up to level 999,999,999, are all different and solvable.
+- **Tips when stuck** can be turned off (Settings).
+- **Nature sounds**: tap a ready mix (Rainy night, Forest …) to play it, tap it again to stop. The playing mix is highlighted.
+- **Stars**: a finished level with fewer than ★★★ says why (hints or Solve used, or stars the ball missed in Roll).
 - **Less animation** (Settings): no opening or glass animation, fewer effects, the Solved card comes sooner.
   Turns on by itself when the device asks for reduced motion.
-- **Opening animation**: two coloured glass panes (like Safe Play) slide away from the logo — clear on light and dark.
+- **Opening animation** (like Tune Tune): the logo tiles assemble on a colourful screen, a bright seam appears in the middle,
+  then the screen splits open from the centre. Nothing behind it (or behind the glass lock and any pop-up) can be tapped.
 - **Safe Play** hides Hint, Solve, Skip, peek, share and badges completely (not just greyed out).
 - **Install app** (website version): Settings → Install app, and a friendly invite after a few solved levels (at most 4 times,
   15 levels apart; never in the installed app, the store apps, Safe Play or when added to the Home Screen). Both open the

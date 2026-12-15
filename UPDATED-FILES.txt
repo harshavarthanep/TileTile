@@ -11,6 +11,7 @@ Nothing else changes. Then rebuild the apps.
   download/media/shot-roll.jpg
   download/media/shot-slide.jpg
   engine.js
+  icons.js
   index.html
   styles.css
   sw.js

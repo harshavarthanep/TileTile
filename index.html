@@ -23,7 +23,7 @@
 </head>
 <body>
 <!-- opening animation -->
-<div id="splash" aria-hidden="true"><div class="sp-pane p1"></div><div class="sp-pane p2"></div>
+<div id="splash" aria-hidden="true"><div class="sp-pane p1"></div><div class="sp-pane p2"></div><span class="sp-seam"></span>
   <div class="sp-in"><div class="sp-logo"><i style="--d:0;background:#FF9500"></i><i style="--d:1;background:#AF52DE"></i><i style="--d:2;background:#34C759"></i><i style="--d:3;background:#007AFF"></i><span class="sp-ring"></span><span class="sp-ring r2"></span></div>
   <b class="sp-word"><span style="--i:0">T</span><span style="--i:1">i</span><span style="--i:2">l</span><span style="--i:3">e</span><span style="--i:4">&nbsp;</span><span style="--i:5">T</span><span style="--i:6">i</span><span style="--i:7">l</span><span style="--i:8">e</span></b></div></div>
 <div id="app">
@@ -33,7 +33,7 @@
     <header class="home-head">
       <div>
         <h1 id="hello">Tile Tile</h1>
-        <p class="sub" id="hello-sub">Four calm puzzles · Endless levels</p>
+        <button class="sub sub-btn" id="hello-sub" aria-label="Your play stats">Four calm puzzles · Endless levels</button>
       </div>
       <div class="bar-r">
       <button class="icon-btn" id="btn-safe" aria-label="Turn on Safe Play"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></button>
@@ -55,11 +55,11 @@
       <span class="score-tx"><b>Badges</b><span id="badges-sub">A badge for every 25 levels</span></span>
       <span class="chev-r">›</span>
     </button>
-    <div class="score-row today-row" id="today-row" aria-label="Today">
-      <span class="score-ic today-ic" data-i="clock"></span>
-      <span class="score-tx"><b>Today</b><span id="today-sub">Nothing yet</span></span>
-      <span class="today-bars" id="today-bars" aria-hidden="true"></span>
-    </div>
+    <button class="score-row warn-row" id="warn-row" hidden aria-label="Play time today">
+      <span class="score-ic warn-ic" data-i="triangle-alert"></span>
+      <span class="score-tx"><b id="warn-title">Time for a rest</b><span id="warn-sub"></span></span>
+      <span class="chev-r">›</span>
+    </button>
     <div class="session-pill" id="session-pill" hidden></div>
     <div class="ad-slot" id="ad-home" hidden aria-label="Advertisement"></div>
     <p class="foot">No ads · No tracking · Works offline · Made by H24 Creationz</p>
@@ -71,10 +71,13 @@
       <button class="icon-btn" id="btn-back" aria-label="Back to games">
         <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
       </button>
-      <button class="title-btn" id="btn-levels" aria-label="Choose level">
-        <span id="g-name">Slide</span>
-        <strong><span id="g-level">Level 1</span> <svg viewBox="0 0 24 24" class="chev"><path d="M7 10l5 5 5-5"/></svg></strong>
-      </button>
+      <div class="title-wrap">
+        <button class="title-btn" id="btn-levels" aria-label="Choose level">
+          <span id="g-name">Slide</span>
+          <strong><span id="g-level">Level 1</span><svg viewBox="0 0 24 24" class="chev"><path d="M7 10l5 5 5-5"/></svg></strong>
+        </button>
+        <button class="warn-btn" id="g-warn" hidden aria-label="You've played a lot today" data-i="triangle-alert"></button>
+      </div>
       <div class="bar-r">
         <button class="icon-btn amb-btn" aria-label="Nature sounds"><svg viewBox="0 0 24 24"><path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14Z"/><path d="M5 19l7-7"/></svg></button>
         <button class="icon-btn" id="btn-share" aria-label="Share this level">
@@ -86,6 +89,7 @@
       </div>
     </header>
     <div class="stats" id="g-stats" aria-live="polite"></div>
+    <div class="world-tag" id="g-world" hidden></div>
     <div class="board" id="board"><canvas id="cv" aria-label="Puzzle board"></canvas></div>
     <nav class="tools" id="tools"></nav>
   </section>
@@ -117,6 +121,10 @@
       <label class="row" id="row-haptics"><span class="rl"><i class="sq" style="--c:#8E8E93" data-i="smartphone"></i>Vibration</span><input type="checkbox" class="switch" id="set-haptics"></label>
       <label class="row"><span class="rl"><i class="sq" style="--c:#FF9500" data-i="layers"></i>Numbers on Slide tiles</span><input type="checkbox" class="switch" id="set-numbers"></label>
       <label class="row"><span class="rl"><i class="sq" style="--c:#34C759" data-i="timer"></i>Frequent breaks <small class="muted">also at 30 & 60 min</small></span><input type="checkbox" class="switch" id="set-frequent"></label>
+      <div class="row"><span class="rl"><i class="sq" style="--c:#5856D6" data-i="moon"></i>Daily play limit</span>
+        <div class="seg" id="set-limit"><button data-v="1">1h</button><button data-v="2">2h</button><button data-v="3">3h</button><button data-v="4">4h</button><button data-v="5">5h</button></div>
+      </div>
+      <label class="row"><span class="rl"><i class="sq" style="--c:#FFB800" data-i="lightbulb"></i>Tips when stuck <small class="muted">helpful messages while playing</small></span><input type="checkbox" class="switch" id="set-tips"></label>
       <label class="row"><span class="rl"><i class="sq" style="--c:#AF52DE" data-i="sparkle"></i>Opening animation</span><input type="checkbox" class="switch" id="set-splash"></label>
       <label class="row"><span class="rl"><i class="sq" style="--c:#5856D6" data-i="eye"></i>Less animation <small class="muted">calmer, faster</small></span><input type="checkbox" class="switch" id="set-lessmo"></label>
       <div class="row"><span class="rl"><i class="sq" style="--c:#1C1C1E" data-i="sun"></i>Appearance</span>
@@ -141,10 +149,31 @@
     </div>
 
     <div class="group">
-      <div class="row"><span class="rl"><i class="sq" style="--c:#FFB800" data-i="trophy"></i>Puzzles solved</span><span class="muted" id="set-solved">0</span></div>
+      <button class="row link" id="btn-stats"><span class="rl"><i class="sq" style="--c:#FFB800" data-i="trophy"></i>Puzzles solved <small class="muted">your stats</small></span><span class="muted"><span id="set-solved">0</span> <span class="chev-r">›</span></span></button>
       <button class="row link danger" id="btn-reset"><span>Reset all progress</span></button>
     </div>
     <p class="group-note center" id="about">Tile Tile</p>
+  </div>
+</div>
+
+<!-- STATS -->
+<div class="sheet" id="sheet-stats" role="dialog" aria-modal="true" aria-labelledby="st-title" hidden>
+  <div class="grab"></div>
+  <div class="sheet-head"><h2 id="st-title">Your stats</h2><button class="text-btn" data-close>Done</button></div>
+  <div class="sheet-body">
+    <div class="seg wide" id="st-range"><button data-v="7">7 days</button><button data-v="30">30 days</button><button data-v="90">90 days</button><button data-v="365">1 year</button><button data-v="0">All</button></div>
+    <div class="chips" id="st-game"><button data-v="all">All games</button><button data-v="slide">Slide</button><button data-v="connect">Connect</button><button data-v="roll">Roll</button><button data-v="loop">Loop</button></div>
+    <div class="st-tiles" id="st-tiles"></div>
+    <div class="seg wide" id="st-view"><button data-v="chart">Chart</button><button data-v="cal">Calendar</button></div>
+    <div class="st-panel" id="st-chart-wrap"><canvas id="st-chart" height="200"></canvas><div class="st-legend" id="st-legend"></div></div>
+    <div class="st-panel" id="st-cal-wrap" hidden>
+      <div class="pager"><button class="icon-btn" id="cal-prev" aria-label="Previous month"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><span id="cal-title"></span><button class="icon-btn" id="cal-next" aria-label="Next month"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
+      <div class="cal" id="cal"></div>
+    </div>
+    <div class="st-day" id="st-day"></div>
+    <h3 class="amb-h">By game</h3>
+    <div class="group" id="st-games"></div>
+    <p class="group-note center">Stats stay on this device. Time counts only while a puzzle is open.</p>
   </div>
 </div>
 
@@ -325,11 +354,22 @@
   </div>
 </div>
 
+<div class="modal" id="modal-time" role="dialog" aria-modal="true" aria-labelledby="tm-title" hidden>
+  <div class="modal-card">
+    <div class="modal-ic" data-i="triangle-alert" style="--c:#FF9500"></div>
+    <h2 id="tm-title">Time for a rest</h2>
+    <p id="tm-text"></p>
+    <div class="tm-games" id="tm-games"></div>
+    <ul class="tm-tips" id="tm-tips"></ul>
+    <button class="primary" id="tm-rest">Take a break</button>
+    <button class="secondary" id="tm-ok">Keep playing</button>
+  </div>
+</div>
 <div class="modal" id="modal-lock" role="alertdialog" aria-modal="true" aria-labelledby="lk-title" hidden>
   <div class="modal-card">
     <div class="modal-ic" data-i="moon" style="--c:#5856D6"></div>
     <h2 id="lk-title">That's enough for now</h2>
-    <p>You've played for 3 hours. Puzzles are paused so you can rest. Close the app and come back later — your progress is saved.</p>
+    <p id="lk-text">You've played for 3 hours today. Puzzles are paused so you can rest. Close the app and come back later — your progress is saved.</p>
     <button class="secondary" id="lk-ok">OK</button>
   </div>
 </div>

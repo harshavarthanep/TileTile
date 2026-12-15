@@ -1,6 +1,6 @@
 /* Tile Tile service worker — makes the whole app work offline.
  * When you change any file later, bump VERSION so phones pick up the new files. */
-var VERSION = 'tiletile-1.2.0-r3';   // app version stays 1.2.0; the -r part makes installed copies fetch the new files
+var VERSION = 'tiletile-1.2.0-r4';   // app version stays 1.2.0; the -r part makes installed copies fetch the new files
 var ASSETS = [
   './', './index.html', './styles.css', './config.js', './engine.js', './qr.js', './icons.js', './sounds.js', './app.js', './relay-notice.js', './manifest.webmanifest',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'

@@ -85,12 +85,47 @@
     var idx = picOrder[(level - 1) % PICS.length];
     return { i: idx, e: PICS[idx][0], name: PICS[idx][1] };
   }
-  function slideSize(level) { return level <= 8 ? 3 : level <= 40 ? 4 : level <= 150 ? 5 : 6; }
+  /* ---------------- WORLDS & TWISTS (keeps every game changing as the levels climb) ---------------- */
+  // A new world every 50 levels: its own colours and name. World 1 is the classic look.
+  var WORLD_LEN = 50;
+  var WORLDS = [['Meadow', 120], ['Lagoon', 185], ['Dunes', 38], ['Aurora', 160], ['Ember', 14], ['Glacier', 200], ['Orchard', 95],
+    ['Canyon', 22], ['Nebula', 275], ['Reef', 175], ['Bamboo', 105], ['Twilight', 255], ['Sakura', 335], ['Volcano', 5], ['Tundra', 210],
+    ['Rainforest', 140], ['Moonlight', 230], ['Savanna', 45], ['Fjord', 195], ['Lavender', 280], ['Copper', 28], ['Monsoon', 190],
+    ['Starfield', 245], ['Mirage', 50]];
+  var ROMAN = ['', '', ' II', ' III', ' IV', ' V', ' VI', ' VII', ' VIII', ' IX', ' X'];
+  function world(level) {
+    level = clampLevel(level);
+    var n = Math.floor((level - 1) / WORLD_LEN) + 1;
+    if (n === 1) return { n: 1, name: 'Classic', hue: -1, from: 1, to: WORLD_LEN };
+    var k = (n - 2) % WORLDS.length, lap = Math.floor((n - 2) / WORLDS.length) + 1, w = WORLDS[k];
+    var hue = (w[1] + (lap - 1) * 17) % 360;   // each lap shifts the colours a little
+    return { n: n, name: w[0] + (lap < ROMAN.length ? ROMAN[lap] : ' ' + lap), hue: hue, sat: 30 + ((n * 7) % 25), from: (n - 1) * WORLD_LEN + 1, to: n * WORLD_LEN };
+  }
+  // the first level where each twist appears (that level always has it, so everybody meets it)
+  var TWISTS = {
+    slide: { art: [151, 'Art pieces', 'Abstract pictures — no animal to guide you. Follow the colours.'], mirror: [301, 'Mirror world', 'The picture is flipped. Rebuild it as you see it.'], big7: [401, '7 × 7', 'Bigger boards: 48 tiles.'], big8: [1501, '8 × 8', 'The biggest boards: 63 tiles.'] },
+    roll: { quarry: [101, 'Quarry', 'Lots of stones: find the road through the maze.'], long: [161, 'Long road', 'Fewer stones, a much longer road.'], big7: [301, '7 × 7', 'Bigger boards and longer roads.'] },
+    loop: { mirror: [61, 'Mirror loops', 'Both halves match.'], dense: [121, 'Dense', 'Almost every tile is busy.'], spin: [181, 'Spin', 'The pattern looks the same upside down.'], sparse: [241, 'Long loops', 'Few tiles, long winding loops.'], big: [501, 'Huge boards', 'Up to 8 × 12 tiles.'] },
+    connect: { walls: [201, 'Walls', 'Some squares are walls — lines go around them.'], few: [261, 'Long lines', 'Fewer colours, longer lines.'], many: [331, 'Crowded', 'More colours packed in.'], big10: [701, '10 × 10', 'The biggest boards.'] }
+  };
+  function pickTwist(r, level, opts) {   // opts: [[key, firstLevel, weight]] — weights grow slowly with the level
+    for (var i = 0; i < opts.length; i++) if (opts[i][1] === level) return opts[i][0];
+    var tot = 0, w = [];
+    for (i = 0; i < opts.length; i++) { var x = level > opts[i][1] ? opts[i][2] : 0; w.push(x); tot += x; }
+    var u = r() * (1 + tot); if (u < 1) return '';
+    u -= 1; for (i = 0; i < opts.length; i++) { if (u < w[i]) return opts[i][0]; u -= w[i]; }
+    return '';
+  }
+  function grow(level, from, to, a, b) { if (level <= from) return a; if (level >= to) return b; return a + (b - a) * (level - from) / (to - from); }
+
+  function slideSize(level) { return level <= 8 ? 3 : level <= 40 ? 4 : level <= 150 ? 5 : level <= 400 ? 6 : level <= 1500 ? 7 : (level % 5 === 0 ? 7 : 8); }
   function slideSolved(t) { for (var i = 0; i < t.length; i++) if (t[i] !== i) return false; return true; }
   function slideLevel(level) {
     level = clampLevel(level);
     var r = makeRng(seedFor('slide', level));
     var n = slideSize(level), cells = n * n, B = cells - 1;
+    var tw = pickTwist(makeRng(seedFor('slide-tw', level)), level, [['art', 151, grow(level, 151, 4000, 0.25, 0.9)], ['mirror', 301, 0.25]]);
+    if (level > 1500 && level % 5 === 0) tw = 'art';
     var tiles = []; for (var i = 0; i < cells; i++) tiles.push(i);
     var blank = B, prev = -1;
     function step() {
@@ -102,11 +137,13 @@
     var steps = level <= 3 ? 3 + level * 3 : Math.min(cells * 30, 30 + level * 5);
     for (var s = 0; s < steps; s++) step();
     var guard = 0; while (slideSolved(tiles) && guard++ < 200) step();
-    return { game: 'slide', level: level, n: n, tiles: tiles, pic: picFor(level), hue: Math.floor(r() * 360), deco: Math.floor(r() * 1e9) };
+    var out = { game: 'slide', level: level, n: n, tiles: tiles, pic: picFor(level), hue: Math.floor(r() * 360), deco: Math.floor(r() * 1e9), tw: tw };
+    if (tw === 'art') out.art = (level * 7 + Math.floor(out.deco / 7)) % 6;
+    return out;
   }
 
   /* ---------------- ROLL (slide blocks to build a path for the ball) ---------------- */
-  function rollSize(level) { return level <= 15 ? 4 : level <= 70 ? 5 : 6; }
+  function rollSize(level) { return level <= 15 ? 4 : level <= 70 ? 5 : level <= 300 ? 6 : 7; }
   function genPath(r, n, T) {
     var cells = n * n;
     for (var attempt = 0; attempt < 40; attempt++) {
@@ -156,9 +193,12 @@
     level = clampLevel(level);
     var r = makeRng(seedFor('roll', level));
     var n = rollSize(level), cells = n * n;
-    var maxLen = Math.floor(cells * 0.62);
-    for (var attempt = 0; attempt < 30; attempt++) {
+    var tw = pickTwist(makeRng(seedFor('roll-tw', level)), level, [['quarry', 101, 0.35], ['long', 161, 0.35]]);
+    var maxLen = Math.floor(cells * (tw === 'long' ? 0.7 : tw === 'quarry' ? 0.5 : 0.62));
+    var stoneP = tw === 'quarry' ? 0.42 : tw === 'long' ? 0.1 : level <= 100 ? 0.2 : level <= 600 ? grow(level, 100, 600, 0.2, 0.27) : grow(level, 600, 20000, 0.27, 0.34);
+    for (var attempt = 0; attempt < 40; attempt++) {
       var T = Math.max(3, Math.min(maxLen, 4 + Math.floor(Math.sqrt(level) * 1.6) + ri(r, 0, 2)));
+      if (tw === 'long') T = maxLen - ri(r, 0, 2);
       var path = null;
       while (!path && T >= 3) { path = genPath(r, n, T); if (!path) T--; }
       if (!path) continue;
@@ -179,13 +219,11 @@
       grid[blank] = { k: 'empty', m: 0, fx: false, st: false };
       // stone blocks are fixed in place (like the start and the goal); the rest are loose pipes
       for (j = 1; j < free.length; j++) {
-        grid[free[j]] = r() < 0.2 ? { k: 'block', m: 0, fx: true, st: false } : { k: 'pipe', m: PIPES[ri(r, 0, 5)], fx: false, st: false };
+        grid[free[j]] = r() < stoneP ? { k: 'block', m: 0, fx: true, st: false } : { k: 'pipe', m: PIPES[ri(r, 0, 5)], fx: false, st: false };
       }
       var interior = path.slice(1, -1);
       var order = shuffleArr(r, interior.slice());
-      var bolts = level < 12 ? 0 : Math.min(3, 1 + Math.floor((level - 12) / 50));
-      bolts = Math.min(bolts, Math.max(0, interior.length - 3));
-      for (j = 0; j < bolts; j++) grid[order[j]].fx = true;
+      var bolts = 0;   // only stones are fixed (plus the start and the goal): every road piece can move
       // every loose tile must stay reachable by the empty slot: free up stones that wall part of the board off
       for (var fix = 0; fix < cells; fix++) {
         var seen = new Uint8Array(cells), qq = [blank], cut = -1; seen[blank] = 1;
@@ -200,12 +238,14 @@
           if (cut < 0) cut = -2;
         }
         if (cut === -1 || cut === -2) {
-          // tiles the empty slot can never reach can't move anyway: show them as fixed so nobody tries
-          for (i = 0; i < cells; i++) if (!grid[i].fx && !seen[i]) grid[i].fx = true;
+          // tiles the empty slot can never reach can't move anyway: they become stones
+          // (if one of them is part of the road, this layout is dropped and a new one is made)
+          for (i = 0; i < cells; i++) if (!grid[i].fx && !seen[i]) { if (sol[i] != null) cut = -3; else grid[i] = { k: 'block', m: 0, fx: true, st: false }; }
           break;
         }
         grid[cut] = { k: 'pipe', m: PIPES[ri(r, 0, 5)], fx: false, st: false };
       }
+      if (cut === -3) continue;
       var movable = order.slice(bolts), nStars = Math.min(3, movable.length);
       for (j = 0; j < nStars; j++) grid[movable[j]].st = true;
       for (i = 0; i < cells; i++) grid[i].id = i;
@@ -225,19 +265,22 @@
         var t = grid[q2]; grid[q2] = grid[b]; grid[b] = t; prev = b; b = q2; walk.push(b);
         return true;
       };
-      var steps = level <= 5 ? 3 + level * 2 : Math.min(14 + level * 2, 40 + cells * 4);
+      var steps = level <= 5 ? 3 + level * 2 : Math.min(14 + level * 2, 40 + Math.round(cells * grow(level, 100, 3000, 4, 9)));
       for (j = 0; j < steps; j++) if (!step()) break;
       var guard = 0;
       while (rollTrace(grid, n).ok && guard++ < 300) if (!step()) break;
       if (rollTrace(grid, n).ok) continue; // could not scramble, try a new layout
-      return { game: 'roll', level: level, n: n, grid: grid, sol: sol, path: path, stars: nStars, walk: walk };
+      return { game: 'roll', level: level, n: n, grid: grid, sol: sol, path: path, stars: nStars, walk: walk, tw: n === 7 && level === 301 ? 'big7' : tw };
     }
     throw new Error('roll generation failed ' + level);
   }
 
   /* ---------------- LOOP (rotate tiles to close every loop) ---------------- */
   function loopDims(level) {
-    return { cols: Math.min(7, 4 + Math.floor((level - 1) / 30)), rows: Math.min(10, 5 + Math.floor((level - 1) / 18)) };
+    var cols = level <= 30 ? 4 : level <= 90 ? 5 : level <= 200 ? 6 : level <= 500 ? 7 : 8;
+    var rows = level <= 18 ? 5 : level <= 45 ? 6 : level <= 90 ? 7 : level <= 160 ? 8 : level <= 260 ? 9 : level <= 500 ? 10 : level <= 1200 ? 11 : 12;
+    if (level > 1200 && level % 4 === 0) { cols = 7; rows = 10; }   // now and then a smaller board for a change
+    return { cols: cols, rows: rows };
   }
   function loopSolved(m, rows, cols) {
     for (var i = 0; i < m.length; i++) {
@@ -253,17 +296,36 @@
     level = clampLevel(level);
     var r = makeRng(seedFor('loop', level));
     var dm = loopDims(level), rows = dm.rows, cols = dm.cols, cells = rows * cols;
-    var p = Math.min(0.66, 0.46 + level * 0.002);
-    var sol, i;
+    var tw = pickTwist(makeRng(seedFor('loop-tw', level)), level, [['mirror', 61, 0.3], ['dense', 121, 0.25], ['spin', 181, 0.3], ['sparse', 241, 0.25]]);
+    var p = Math.min(0.66, 0.46 + level * 0.002), minFill = 0.62;
+    if (tw === 'dense') { p = 0.78; minFill = 0.85; } else if (tw === 'sparse') { p = 0.42; minFill = 0.5; }
+    var sol, i, rr, cc;
     for (var a = 0; a < 60; a++) {
+      // edges: h[i] links cell i with the one on its right, v[i] with the one below
+      var h = new Uint8Array(cells), v = new Uint8Array(cells);
+      for (i = 0; i < cells; i++) {
+        rr = Math.floor(i / cols); cc = i % cols;
+        if (cc < cols - 1 && r() < p) h[i] = 1;
+        if (rr < rows - 1 && r() < p) v[i] = 1;
+      }
+      if (tw === 'mirror') for (i = 0; i < cells; i++) {      // left half = right half
+        rr = Math.floor(i / cols); cc = i % cols;
+        if (cc < cols - 1 && cc > cols - 2 - cc) h[i] = h[rr * cols + (cols - 2 - cc)];
+        if (cc > cols - 1 - cc) v[i] = v[rr * cols + (cols - 1 - cc)];
+      }
+      if (tw === 'spin') for (i = 0; i < cells; i++) {        // the same upside down
+        rr = Math.floor(i / cols); cc = i % cols;
+        var hi = (rows - 1 - rr) * cols + (cols - 2 - cc), vi = (rows - 2 - rr) * cols + (cols - 1 - cc);
+        if (cc < cols - 1 && hi > i) h[hi] = h[i];
+        if (rr < rows - 1 && vi > i) v[vi] = v[i];
+      }
       sol = []; for (i = 0; i < cells; i++) sol.push(0);
       for (i = 0; i < cells; i++) {
-        var rr = Math.floor(i / cols), cc = i % cols;
-        if (cc < cols - 1 && r() < p) { sol[i] |= E; sol[i + 1] |= W; }
-        if (rr < rows - 1 && r() < p) { sol[i] |= S; sol[i + cols] |= N; }
+        if (h[i]) { sol[i] |= E; sol[i + 1] |= W; }
+        if (v[i]) { sol[i] |= S; sol[i + cols] |= N; }
       }
       var filled = 0; for (i = 0; i < cells; i++) if (sol[i]) filled++;
-      if (filled >= cells * 0.62) break;
+      if (filled >= cells * minFill) break;
     }
     var cur = sol.map(function (m) { var x = m, k = Math.floor(r() * 4); for (var j = 0; j < k; j++) x = rot(x); return x; });
     var guard = 0;
@@ -274,11 +336,12 @@
     if (loopSolved(cur, rows, cols)) {
       for (i = 0; i < cells; i++) if (rot(cur[i]) !== cur[i]) { cur[i] = rot(cur[i]); break; }
     }
-    return { game: 'loop', level: level, rows: rows, cols: cols, sol: sol, cur: cur };
+    if (level === 501) tw = 'big';
+    return { game: 'loop', level: level, rows: rows, cols: cols, sol: sol, cur: cur, tw: tw };
   }
 
   /* ---------------- CONNECT (join same-colour dots, fill every dot) ---------------- */
-  function connectSize(level) { return level <= 10 ? 4 : level <= 30 ? 5 : level <= 70 ? 6 : level <= 140 ? 7 : level <= 260 ? 8 : 9; }
+  function connectSize(level) { return level <= 10 ? 4 : level <= 30 ? 5 : level <= 70 ? 6 : level <= 140 ? 7 : level <= 260 ? 8 : level <= 700 ? 9 : (level % 3 === 0 ? 9 : 10); }
   var CONNECT_COLORS = { 4: 4, 5: 5, 6: 6, 7: 7, 8: 9, 9: 10 };
   function hamPath(r, n) {
     var cells = n * n, p = [], rr, k;
@@ -297,23 +360,59 @@
   function connectLevel(level) {
     level = clampLevel(level);
     var r = makeRng(seedFor('connect', level));
-    var n = connectSize(level), cells = n * n, k = CONNECT_COLORS[n];
-    var best = null;
-    for (var attempt = 0; attempt < 12; attempt++) {
-      var p = hamPath(r, n), lens = [], j;
-      for (j = 0; j < k; j++) lens.push(3);
-      for (var u = 0; u < cells - 3 * k; u++) lens[Math.floor(r() * k)]++;
-      var segs = [], pos = 0;
-      for (j = 0; j < k; j++) { segs.push(p.slice(pos, pos + lens[j])); pos += lens[j]; }
+    var n = connectSize(level), cells = n * n, k = CONNECT_COLORS[n] || 10;
+    var tw = pickTwist(makeRng(seedFor('connect-tw', level)), level, [['walls', 201, 0.4], ['few', 261, 0.3], ['many', 331, 0.25]]);
+    if (tw === 'few') k = Math.max(3, Math.round(k * 0.65)); else if (tw === 'many') k = Math.min(10, k + 2);
+    else if (level > 700) k = Math.max(5, Math.round(k * grow(level, 700, 30000, 1, 0.7)));   // deeper levels: fewer colours, longer lines
+    var best = null, walls = [];
+    for (var attempt = 0; attempt < 16; attempt++) {
+      var p = hamPath(r, n), j, runs = [p];
+      if (tw === 'walls') {
+        // a few walls in a mirrored pattern; the path is cut where the walls are
+        var wall = new Uint8Array(cells), want = Math.round((2 + Math.floor(r() * Math.max(1, n - 2))) * grow(level, 700, 20000, 1, 1.7)), tries = 0;
+        var at = new Int32Array(cells), cut = []; for (j = 0; j < cells; j++) at[p[j]] = j;
+        var fits = function (ix) { if (ix < 3 || ix > cells - 4) return false; for (var q = 0; q < cut.length; q++) if (Math.abs(cut[q] - ix) < 4) return false; return true; };
+        while (want > 0 && tries++ < 80) {   // every piece of the path between walls keeps 3+ squares
+          var c0 = Math.floor(r() * cells), c1 = Math.floor(c0 / n) * n + (n - 1 - c0 % n);
+          if (wall[c0] || !fits(at[c0])) continue;
+          cut.push(at[c0]);
+          if (c1 !== c0) { if (!fits(at[c1])) { cut.pop(); continue; } cut.push(at[c1]); }
+          wall[c0] = 1; wall[c1] = 1; want -= c0 === c1 ? 1 : 2;
+        }
+        runs = []; var cur = [];
+        for (j = 0; j < p.length; j++) { if (wall[p[j]]) { if (cur.length) runs.push(cur); cur = []; } else cur.push(p[j]); }
+        if (cur.length) runs.push(cur);
+        if (runs.length > 8 || runs.some(function (x) { return x.length < 3; })) continue;   // at most 10 colours, each one different
+        walls = []; for (j = 0; j < cells; j++) if (wall[j]) walls.push(j);
+      }
+      // share the colours between the runs (each colour needs 3+ squares)
+      var total = 0; runs.forEach(function (x) { total += x.length; });
+      var kk = Math.min(10, Math.max(runs.length, Math.min(k, Math.floor(total / 3)))), per = runs.map(function () { return 1; }), left = kk - runs.length;
+      if (runs.length === 1) { per[0] = kk; left = 0; }   // (plain boards: the same levels as before)
+      for (var g = 0; g < 200 && left > 0; g++) { var ri2 = Math.floor(r() * runs.length); if (runs[ri2].length >= 3 * (per[ri2] + 1)) { per[ri2]++; left--; } }
+      var segs = [];
+      runs.forEach(function (run, ix) {
+        var m = per[ix], lens = [], q;
+        for (q = 0; q < m; q++) lens.push(3);
+        for (var u = 0; u < run.length - 3 * m; u++) lens[Math.floor(r() * m)]++;
+        var pos = 0; for (q = 0; q < m; q++) { segs.push(run.slice(pos, pos + lens[q])); pos += lens[q]; }
+      });
       var bad = 0;
-      for (j = 0; j < k; j++) if (adjacent(segs[j][0], segs[j][segs[j].length - 1], n)) bad++;
-      if (!best || bad < best.bad) best = { segs: segs, bad: bad };
+      for (j = 0; j < segs.length; j++) if (adjacent(segs[j][0], segs[j][segs[j].length - 1], n)) bad++;
+      if (!best || bad < best.bad) best = { segs: segs, bad: bad, walls: walls.slice() };
       if (bad === 0) break;
     }
-    var colors = shuffleArr(r, Array.from({ length: k }, function (_, i) { return i; }));
-    var dots = best.segs.map(function (s, j) { return { a: s[0], b: s[s.length - 1], c: colors[j] }; });
+    if (!best) {   // walls could not be placed: a plain board
+      tw = ''; var p2 = hamPath(r, n), lens2 = [], q2; for (q2 = 0; q2 < k; q2++) lens2.push(3);
+      for (q2 = 0; q2 < cells - 3 * k; q2++) lens2[Math.floor(r() * k)]++;
+      var segs2 = [], pos2 = 0; for (q2 = 0; q2 < k; q2++) { segs2.push(p2.slice(pos2, pos2 + lens2[q2])); pos2 += lens2[q2]; }
+      best = { segs: segs2, walls: [] };
+    }
+    var colors = shuffleArr(r, Array.from({ length: 10 }, function (_, i) { return i; }));
+    var dots = best.segs.map(function (s, j) { return { a: s[0], b: s[s.length - 1], c: colors[j % 10] }; });
     var sol = best.segs.map(function (s) { return s.slice(); });
-    return { game: 'connect', level: level, n: n, dots: dots, sol: sol };
+    if (level === 701) tw = 'big10';
+    return { game: 'connect', level: level, n: n, dots: dots, sol: sol, walls: best.walls, tw: tw };
   }
 
 
@@ -472,6 +571,6 @@
     slideLevel: slideLevel, slideSolved: slideSolved, rollLevel: rollLevel, rollTrace: rollTrace,
     loopLevel: loopLevel, loopSolved: loopSolved, connectLevel: connectLevel, level: level,
     slideHint: slideHint, rollHint: rollHint, bfsPlace: bfsPlace, slideSolve: slideSolve, rollSolve: rollSolve,
-    PICS: PICS
+    PICS: PICS, world: world, TWISTS: TWISTS, WORLD_LEN: WORLD_LEN
   };
 });
