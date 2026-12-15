@@ -82,7 +82,7 @@
     function bank(kind) { return { n: CFG[kind].max, since: 0, given: 0 }; }
     function defaults() {
       return { v: 2, name: DEMO ? 'Guest' : '', badges: [],
-        settings: { sound: true, haptics: true, theme: 'auto', numbers: false, card: 'paper', splash: true, safe: false, safeAnim: true, safeBreak: 10, frequent: false, safeOpen: false, amb: {}, ambMute: false, ambSaved: false }, games: {}, solved: 0,
+        settings: { sound: true, haptics: true, theme: 'auto', numbers: false, card: 'paper', splash: true, lessmo: false, safe: false, safeAnim: true, safeBreak: 10, frequent: false, safeOpen: false, amb: {}, ambMute: false, ambSaved: false }, games: {}, solved: 0,
         banks: { hints: bank('hints'), peeks: bank('peeks'), solves: bank('solves') }, inst: { n: 0, at: 0 }, stats: { time: 0, stars: 0, hints: 0, days: 0, streak: 0, best: 0, last: '' }, seen: 0, made: Date.now() };
     }
     function int(v, lo, hi, d) { v = Math.floor(Number(v)); if (!isFinite(v)) return d; return Math.max(lo, Math.min(hi, v)); }
@@ -137,12 +137,17 @@
         var av = +ia[ak]; if (nk && av >= 0 && av <= 1 && Object.keys(amb).length < 12) amb[nk] = av;
       }
       out.settings.amb = amb;
+      // today's play time per game (resets every day)
+      var td = d.today, tk = dayKey();
+      out.today = { d: tk, t: { slide: 0, connect: 0, roll: 0, loop: 0 } };
+      if (td && typeof td === 'object' && td.d === tk && td.t && typeof td.t === 'object') ORDER.forEach(function (g) { out.today.t[g] = int(td.t[g], 0, 86400, 0); });
       ORDER.forEach(function (g) { out.games[g] = cleanGame(d.games && d.games[g]); });
       // badges: only ones the progress really allows are kept
+      var seenB = {};
       if (Array.isArray(d.badges)) d.badges.forEach(function (b) {
         if (!b || typeof b !== 'object' || ORDER.indexOf(b.g) < 0) return;
-        var k = int(b.k, 1, 400000, 0); if (!k || k * CFG.badgeEvery > out.games[b.g].max - 1) return;
-        if (out.badges.some(function (x) { return x.g === b.g && x.k === k; })) return;
+        var k = int(b.k, 1, 1e8, 0); if (!k || k * CFG.badgeEvery > out.games[b.g].max - 1) return;
+        if (seenB[b.g + k]) return; seenB[b.g + k] = 1;
         out.badges.push({ g: b.g, k: k, at: int(b.at, 0, 9e15, 0), sp: int(b.sp, 0, 100, 0), t: int(b.t, 0, 9e6, 0), h: int(b.h, 0, 9e6, 0) });
       });
       out.solved = ORDER.reduce(function (a, g) { return a + out.games[g].solvedN; }, 0);
@@ -281,6 +286,18 @@
   var C = {};
   var darkMQ = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   function isDark() { var t = D().settings.theme; return t === 'dark' || (t === 'auto' && darkMQ && darkMQ.matches); }
+  // "Less animation" (Settings) or the system's Reduce Motion: no opening/glass animations, no confetti, quick transitions
+  function dayKey(t) { var d = t ? new Date(t) : new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  // Today: how long each game was played today (starts again at midnight)
+  var Today = {
+    get: function () { var t = D().today; if (!t || t.d !== dayKey()) { t = D().today = { d: dayKey(), t: { slide: 0, connect: 0, roll: 0, loop: 0 } }; } return t; },
+    add: function (id) { if (!id || DEMO) return; var t = this.get(); t.t[id] = Math.min(86400, (t.t[id] || 0) + 1); },
+    total: function () { var t = this.get().t; return ORDER.reduce(function (a, g) { return a + (t[g] || 0); }, 0); },
+    top: function () { var t = this.get().t, best = null; ORDER.forEach(function (g) { if ((t[g] || 0) > 0 && (!best || t[g] > t[best])) best = g; }); return best; }
+  };
+  function fmtDur(s) { var m = Math.floor(s / 60), h = Math.floor(m / 60); return h ? h + 'h ' + (m % 60) + 'm' : m ? m + ' min' : s + ' s'; }
+  function lessMotion() { try { return !!D().settings.lessmo || matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } }
+  function applyMotion() { document.documentElement.classList.toggle('lessmo', !!D().settings.lessmo); }
   function readColors() {
     var cs = getComputedStyle(document.documentElement);
     ['bg', 'card', 'fg', 'muted', 'line', 'board', 'tile', 'tile-fixed', 'pipe', 'dot', 'accent'].forEach(function (k) { C[k.replace('-', '_')] = cs.getPropertyValue('--' + k).trim() || '#888'; });
@@ -665,7 +682,7 @@
       grid = (g3 && E.rollTrace(g3, n).ok) ? g3 : orig;
       won = true; ballDone = true;
       E.rollTrace(grid, n).path.forEach(function (c) { if (grid[c].st) grid[c].got = true; });
-    } else if (saved) {
+    } else if (saved && saved.v === 2) {   // (boards saved before the stones became fixed start fresh)
       var g4 = fromOrder(saved.order);
       if (g4) { grid = g4; if (Array.isArray(saved.log) && saved.log.length < 5000 && saved.log.every(function (v) { return typeof v === 'number'; })) log = saved.log.slice(); }
     }
@@ -743,11 +760,15 @@
             anim = true; ctx.save(); ctx.strokeStyle = accent; ctx.lineWidth = 3; ctx.shadowColor = accent; ctx.shadowBlur = 14;
             rr(ctx, px + 1.5, py + 1.5, w - 3, w - 3, rad); ctx.stroke(); ctx.restore();
           }
-          if (t.fx && t.k === 'pipe') {
+          if (t.fx && (t.k === 'pipe' || t.k === 'block')) {   // fixed tiles show four screws
             ctx.fillStyle = C.pipe;
             [[0.13, 0.13], [0.87, 0.13], [0.13, 0.87], [0.87, 0.87]].forEach(function (q) { ctx.beginPath(); ctx.arc(px + w * q[0], py + w * q[1], Math.max(1.2, w * 0.035), 0, 7); ctx.fill(); });
           }
-          if (t.k === 'block') { ctx.fillStyle = C.board; rr(ctx, px + w * 0.3, py + w * 0.3, w * 0.4, w * 0.4, w * 0.1); ctx.fill(); continue; }
+          if (t.k === 'block') {   // a stone that never moves
+            ctx.fillStyle = C.board; rr(ctx, px + w * 0.26, py + w * 0.26, w * 0.48, w * 0.48, w * 0.12); ctx.fill();
+            ctx.strokeStyle = alpha(C.pipe, 0.5); ctx.lineWidth = Math.max(1, w * 0.02); rr(ctx, px + w * 0.26, py + w * 0.26, w * 0.48, w * 0.48, w * 0.12); ctx.stroke();
+            continue;
+          }
           var col = (lit[p] && !o) ? accent : C.pipe;
           ctx.save(); rr(ctx, px, py, w, w, rad); ctx.clip();
           drawPipes(ctx, t.m, cx, cy, w / 2, col, cs * 0.2);
@@ -853,7 +874,7 @@
       },
       snapshot: function () { return { g: grid.slice(), l: log.length }; },
       restore: function (s) { grid = s.g.slice(); log.length = Math.min(log.length, s.l); off = {}; trace = E.rollTrace(grid, n); },
-      serialize: function () { return { order: (pv || grid).map(function (t) { return t.id; }), log: log.slice(-2000) }; },
+      serialize: function () { return { v: 2, order: (pv || grid).map(function (t) { return t.id; }), log: log.slice(-2000) }; },
       stats: function () { var on = 0; trace.path.forEach(function (c) { if (grid[c].st) on++; }); return L.stars ? ' · <b>★ ' + (ball || won ? (ballDone && !ball ? on : collected) : on) + '/' + L.stars + '</b>' : ''; },
       debugSolve: function () { if (pv) { grid = pv; pv = null; } var g = []; grid.forEach(function (t) { g[t.id] = t; }); grid = g; trace = E.rollTrace(grid, n); if (trace.ok) startBall(); },
       get won() { return won; }, get busy() { return busy || !!(ball && !won); }
@@ -910,7 +931,7 @@
     }
     function check() {
       ver++;
-      if (!won && E.loopSolved(cur, rows, cols)) { won = true; rainbow = now(); api.solved({ text: 'Every loop is closed.', delay: 1500 }); }
+      if (!won && E.loopSolved(cur, rows, cols)) { won = true; var lm = lessMotion(); rainbow = lm ? 0 : now(); api.solved({ text: 'Every loop is closed.', delay: lm ? 500 : 1500 }); }
     }
     function tap(p) {
       if (won || busy || p < 0 || cur[p] === 0) return;
@@ -1289,7 +1310,7 @@
     }
     return {
       burst: function () {
-        try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; } catch (e) {}
+        if (lessMotion()) return;
         size();
         [[0.12, 1], [0.88, -1]].forEach(function (src) {
           for (var i = 0; i < 70; i++) {
@@ -1324,7 +1345,7 @@
     tips: {
       slide: 'Solve the top row first, then the next one. Save the last two rows for the end.',
       connect: 'Start with dots near the edges and corners — they have the fewest ways to go.',
-      roll: 'Work backwards from the goal — which piece has to sit right next to it?',
+      roll: 'Tiles with screws never move — build the road around them. Work backwards from the goal.',
       loop: 'Corners and edges only fit one way. Lock those in first, then move inwards.'
     },
     say: function (key, msg, icon) { if (this.shown[key]) return; this.shown[key] = 1; toast(msg, icon, 5000); },
@@ -1351,7 +1372,7 @@
     var LOCK = 180 * 60, BREAK = 30 * 60, IDLE = 120 * 1000, KEY = 'tiletile:session';
     function list() { return D().settings.frequent ? FREQ : STD; }
     var ss = null; try { ss = DEMO ? null : window.sessionStorage; if (ss) { ss.setItem('tiletile:t', '1'); ss.removeItem('tiletile:t'); } } catch (e) { ss = null; }
-    function fresh() { return { play: 0, shown: 0, locked: false, hiddenAt: 0, pending: -1, kid: 0, kidPending: false }; }
+    function fresh() { return { play: 0, shown: 0, locked: false, hiddenAt: 0, pending: -1, kid: 0, kidPending: false, day: dayKey() }; }
     var s = fresh();
     try {
       var x = ss && JSON.parse(ss.getItem(KEY) || 'null');
@@ -1359,10 +1380,10 @@
         s.play = Math.max(0, +x.play || 0); s.shown = Math.max(0, +x.shown || 0);
         if (!x.shown && x.stage > 0 && STD[x.stage - 1]) s.shown = STD[x.stage - 1].at;
         s.locked = !!x.locked; s.hiddenAt = +x.hiddenAt || 0; s.pending = (typeof x.pending === 'number') ? x.pending : -1;
-        s.kid = Math.max(0, +x.kid || 0); s.kidPending = !!x.kidPending;
+        s.kid = Math.max(0, +x.kid || 0); s.kidPending = !!x.kidPending; s.day = typeof x.day === 'string' ? x.day : dayKey();
       }
     } catch (e) {}
-    if (s.hiddenAt && Date.now() - s.hiddenAt >= BREAK) s = fresh();
+    if ((s.hiddenAt && Date.now() - s.hiddenAt >= BREAK) || s.day !== dayKey()) s = fresh();   // a 30-minute break or a new day starts fresh
     s.hiddenAt = 0;
     var modal = false, lastInput = Date.now(), cdTimer = 0;
     function persist() { try { if (ss) ss.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
@@ -1399,7 +1420,7 @@
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) { s.hiddenAt = Date.now(); persist(); }
       else {
-        if (s.hiddenAt && Date.now() - s.hiddenAt >= BREAK) {
+        if ((s.hiddenAt && Date.now() - s.hiddenAt >= BREAK) || s.day !== dayKey()) {
           var kidWas = s.kidPending; s = fresh(); s.kidPending = kidWas; clearInterval(cdTimer); modal = false;
           $('#modal-lock').hidden = true; $('#modal-break').hidden = true; renderHome();
         }
@@ -1412,6 +1433,7 @@
       counting: function () { return active() && !Safe.on; },       // Safe Play time isn't counted in the normal limits
       kidCounting: function () { return active() && Safe.on; },
       tick: function () {
+        if (s.day !== dayKey()) this.newDay();
         s.play++;
         if (s.play >= LOCK) { s.locked = true; persist(); showLock(); return; }
         var L0 = list();
@@ -1429,13 +1451,21 @@
         if (!Safe.on && s.pending >= 0) showBreak(reminder(s.pending));
         return true;
       },
+      // midnight while the app is open: play time starts again (and a pause from yesterday is lifted)
+      newDay: function () {
+        var kidWas = s.kidPending; s = fresh(); s.kidPending = kidWas; persist();
+        if (!$('#modal-lock').hidden) { $('#modal-lock').hidden = true; modal = false; }
+        renderHome();
+      },
+      checkDay: function () { if (s.day !== dayKey()) this.newDay(); },
       input: function () { lastInput = Date.now(); },
       get modal() { return modal; },
       get locked() { return s.locked && !Safe.on; },
       get played() { return s.play; },
       debugSet: function (sec) { s.play = sec; s.shown = 0; list().forEach(function (r) { if (sec >= r.at) s.shown = r.at; }); s.locked = false; persist(); },
       debugKid: function (sec) { s.kid = sec; persist(); },
-      debugBreakAgo: function (ms) { s.hiddenAt = Date.now() - ms; persist(); }
+      debugBreakAgo: function (ms) { s.hiddenAt = Date.now() - ms; persist(); },
+      debugDay: function (d) { s.day = d; persist(); }
     };
   })();
 
@@ -1478,18 +1508,27 @@
       ORDER.forEach(function (o) { if (o === id) return; var have = Badges.cleared(o) + Store.g(o).credit; if (have < need) out.push([o, need - have]); });
       return out;
     },
+    // badges never run out: one for every 25 levels, as far as the levels go
+    map: function () { var m = {}; D().badges.forEach(function (b) { m[b.g + b.k] = 1; }); return m; },
     has: function (id, k) { return D().badges.some(function (b) { return b.g === id && b.k === k; }); },
+    // the first block of 25 in a game that has no badge yet (fast, even with thousands of badges)
+    firstOpen: function (id, m) { var k = 1; while (m[id + k]) k++; return k; },
     tier: function (b) { return b.sp >= 100 && !b.h ? 'diamond' : b.sp >= 100 ? 'gold' : 'silver'; },
     name: function (b) {
       var adj = b.t < 30 ? 'Swift' : b.t < 60 ? 'Steady' : b.t < 120 ? 'Patient' : 'Wise', L = this.NAMES[b.g];
       return adj + ' ' + L[(b.k - 1) % L.length] + (b.k > L.length ? ' ' + roman(Math.ceil(b.k / L.length)) : '');
     },
     check: function () {
-      var fresh = [];
+      var fresh = [], m = this.map();
       ORDER.forEach(function (id) {
-        var g = Store.g(id), top = Math.min(400, Math.floor(Badges.cleared(id) / Badges.B()));
-        for (var k = 1; k <= top; k++) {
-          if (Badges.has(id, k) || Badges.blockStars(id, k) < Badges.need() || Badges.lagging(id, k).length) continue;
+        var g = Store.g(id), top = Math.floor(Badges.cleared(id) / Badges.B());
+        // blocks wait for the other games in order, so the first waiting block ends the walk;
+        // at most 2,000 new badges per game per check keeps every solve instant, however deep the levels go
+        for (var k = Badges.firstOpen(id, m), got = 0; k <= top && got < 2000; k++) {
+          if (m[id + k]) continue;
+          if (Badges.lagging(id, k).length) break;
+          if (Badges.blockStars(id, k) < Badges.need()) continue;
+          m[id + k] = 1; got++;
           var bt = g.bt[k - 1] || [0, 0];
           var b = { g: id, k: k, at: Date.now(), sp: Math.round(Badges.blockStars(id, k) / (Badges.B() * 3) * 100), t: Math.round(bt[0] / Badges.B()), h: bt[1] };
           D().badges.push(b); fresh.push(b);
@@ -1500,11 +1539,11 @@
     },
     // the most useful next step, shown on the home screen
     pending: function () {
-      var out = null;
+      var out = null, m = this.map();
       ORDER.some(function (id) {
-        var top = Math.min(400, Math.floor(Badges.cleared(id) / Badges.B()));
-        for (var k = 1; k <= top; k++) {
-          if (Badges.has(id, k)) continue;
+        var top = Math.floor(Badges.cleared(id) / Badges.B());
+        for (var k = Badges.firstOpen(id, m), n = 0; k <= top && n < 5000; k++, n++) {
+          if (m[id + k]) continue;
           var miss = Badges.need() - Badges.blockStars(id, k);
           if (miss > 0) { out = { id: id, k: k, kind: 'stars', miss: miss }; return true; }
           var lag = Badges.lagging(id, k); if (lag.length) { out = { id: id, k: k, kind: 'balance', lag: lag }; return true; }
@@ -1873,7 +1912,7 @@
   // glass cover: closes in from two corners when Safe Play turns on, opens the same way after it's turned off
   var Glass = {
     run: function (mode) {
-      try { if (!D().settings.safeAnim || matchMedia('(prefers-reduced-motion: reduce)').matches) return; } catch (e) {}
+      if (!D().settings.safeAnim || lessMotion()) return;
       var g = $('#glass'); clearTimeout(this.t);
       g.className = ''; g.hidden = false; void g.offsetWidth; g.classList.add(mode === 'close' ? 'closing' : 'opening');
       this.t = setTimeout(function () { g.hidden = true; g.className = ''; }, mode === 'close' ? 2100 : 1700);
@@ -2056,6 +2095,10 @@
     $('#badges-sub').textContent = sub;
     var tip = $('#badge-tip');
     if (pend && pend.kind === 'balance' && !Safe.on) { tip.hidden = false; $('#badge-tip-tx').textContent = Badges.say(pend); } else tip.hidden = true;
+    var tt = Today.total(), top = Today.top();
+    $('#today-sub').textContent = tt < 60 ? (tt ? 'Under a minute so far' : 'Nothing yet — pick a game') : fmtDur(tt) + ' played' + (top ? ' · most: ' + GAMES[top].name : '');
+    var tb = ''; ORDER.forEach(function (g) { var v = Today.get().t[g] || 0; tb += '<i style="--c:' + GAMES[g].color + ';--h:' + (tt ? Math.max(v ? 0.12 : 0.04, v / Math.max(1, Today.get().t[top] || 1)) : 0.04) + '" title="' + GAMES[g].name + ' ' + fmtDur(v) + '"></i>'; });
+    $('#today-bars').innerHTML = tb;
     var pill = $('#session-pill');
     if (Limits.locked) { pill.hidden = false; pill.textContent = 'Puzzles are paused. Close the app and come back later.'; }
     else if (Limits.played >= 60) { pill.hidden = false; pill.textContent = 'Played ' + Math.floor(Limits.played / 60) + ' min this session'; }
@@ -2281,11 +2324,10 @@
   }
   function fmtDate(t) { try { return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return ''; } }
   function renderBadges() {
-    var d = D(), html = '', B = CFG.badgeEvery;
+    var d = D(), html = '', B = CFG.badgeEvery, bm = Badges.map();
     // what's next for every game
     ORDER.forEach(function (id) {
-      var G = GAMES[id], cl = Badges.cleared(id), top = Math.min(400, Math.floor(cl / B)), k, row = '';
-      for (k = 1; k <= top; k++) if (!Badges.has(id, k)) break;
+      var G = GAMES[id], cl = Badges.cleared(id), top = Math.floor(cl / B), k = Badges.firstOpen(id, bm), row = '';
       if (k <= top) {   // finished the levels, but the badge is waiting
         var miss = Badges.need() - Badges.blockStars(id, k), lag = Badges.lagging(id, k), acts = '';
         if (miss > 0) {
@@ -2305,9 +2347,10 @@
     });
     $('#bd-next').innerHTML = html;
     var top5 = Badges.sorted().slice(0, 5).map(function (b) { return b.g + b.k; });
-    var list = d.badges.slice().sort(function (a, b) { return b.at - a.at; }).map(function (b) {
+    var list = d.badges.slice().sort(function (a, b) { return (b.at - a.at) || (b.k - a.k); }).slice(0, 150).map(function (b) {
       return '<div class="bd-item">' + medalSVG(b) + '<div><b>' + esc(Badges.name(b)) + (top5.indexOf(b.g + b.k) >= 0 ? ' <span class="top">TOP 5</span>' : '') + '</b><p>' + GAMES[b.g].name + ' · after level ' + b.k * B + ' · ' + fmtDate(b.at) + '</p><p class="muted">' + TIER[Badges.tier(b)][2] + ' · ★ ' + b.sp + '% · avg ' + fmtTime(b.t) + ' a level · ' + b.h + ' hint' + (b.h === 1 ? '' : 's') + '</p></div></div>';
     }).join('');
+    if (d.badges.length > 150) list += '<p class="group-note center">…and ' + (d.badges.length - 150) + ' earlier badges. Every one counts on your score card.</p>';
     $('#bd-list').innerHTML = list || '<p class="group-note center">No badges yet. Finish 25 levels of any game with ★★★ to earn your first one.</p>';
     $('#bd-count').textContent = d.badges.length;
   }
@@ -2407,7 +2450,7 @@
     var s = D().settings;
     $('#set-name').textContent = D().name;
     $('#set-sound').checked = s.sound; $('#set-haptics').checked = s.haptics; $('#set-numbers').checked = s.numbers;
-    $('#set-safe').checked = Safe.on; $('#set-safeanim').checked = s.safeAnim; $('#set-frequent').checked = s.frequent; $('#set-splash').checked = s.splash;
+    $('#set-safe').checked = Safe.on; $('#set-safeanim').checked = s.safeAnim; $('#set-frequent').checked = s.frequent; $('#set-splash').checked = s.splash; $('#set-lessmo').checked = s.lessmo;
     Array.prototype.forEach.call(document.querySelectorAll('#set-safebreak button'), function (b) { b.classList.toggle('on', +b.getAttribute('data-v') === s.safeBreak); });
     $('#safe-note').textContent = 'A calm, locked mode: only the puzzles work — no hints, skips, sharing, ads or settings. Back needs 4 taps, and a short break comes every ' + s.safeBreak + ' minutes. Turning it off asks a quick question. Handy when you lend your phone, too.';
     Amb.btn();
@@ -2428,6 +2471,7 @@
   $('#set-safeanim').addEventListener('change', function () { D().settings.safeAnim = this.checked; Store.save(); });
   $('#set-frequent').addEventListener('change', function () { D().settings.frequent = this.checked; Store.save(); renderSettings(); });
   $('#set-splash').addEventListener('change', function () { D().settings.splash = this.checked; Store.save(); });
+  $('#set-lessmo').addEventListener('change', function () { D().settings.lessmo = this.checked; Store.save(); applyMotion(); });
   $('#set-safebreak').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; D().settings.safeBreak = +b.getAttribute('data-v'); Store.save(); renderSettings(); });
   $('#btn-sounds').addEventListener('click', function () { closeSheet(true); openSounds(); });
   $('#btn-safe').addEventListener('click', function () { this.blur(); if (Safe.on) Safe.block(); else Safe.turnOn(); });
@@ -2531,12 +2575,13 @@
 
   /* ================= TICKER ================= */
   setInterval(function () {
+    Limits.checkDay();
     if (screen === 'game' && Play.ctrl && Play.mode !== 'view') Play.tools();
     var playing = Play.ctrl && !Play.won && Play.mode !== 'view' && !Play.skipping;
-    if (Limits.kidCounting()) { Limits.kidTick(); if (playing) { Play.time++; Play.stats(); if (Play.time % 10 === 0) Play.persist(); } return; }
+    if (Limits.kidCounting()) { Limits.kidTick(); Today.add(Play.id); if (playing) { Play.time++; Play.stats(); if (Play.time % 10 === 0) Play.persist(); } return; }
     if (DEMO) { if (playing && screen === 'game' && !document.hidden && !sheetOpen) { Play.time++; Play.stats(); } return; }
     if (!Limits.counting()) return;
-    Limits.tick();
+    Limits.tick(); Today.add(Play.id);
     if (Play.ctrl && !Play.won && Play.mode !== 'view') { Play.time++; Play.stats(); Coach.check(Play.time); if (Play.time % 10 === 0) Play.persist(); }
   }, 1000);
   document.addEventListener('visibilitychange', function () { if (document.hidden) Play.persistNow(); });
@@ -2546,19 +2591,19 @@
   // SVG icons for static markup (data-i="name"): icon tiles get the icon inside, buttons and list items get it in front
   Array.prototype.forEach.call(document.querySelectorAll('[data-i]'), function (el) {
     var h = ico(el.getAttribute('data-i'));
-    if (/modal-ic|sq|bt-ic/.test(el.className)) el.innerHTML = h; else el.insertAdjacentHTML('afterbegin', h);
+    if (/modal-ic|sq|bt-ic|score-ic/.test(el.className)) el.innerHTML = h; else el.insertAdjacentHTML('afterbegin', h);
   });
-  applyTheme();
+  applyTheme(); applyMotion();
   if (D().settings.safe) window.__relayNotice = true;   // no pop-ups in Safe Play
   Bank.refresh('hints'); Bank.refresh('peeks'); Bank.refresh('solves'); Store.save();
   Safe.apply(); Amb.btn();
   // opening animation (like Tune Tune): the logo pops, then the screen opens from the middle
   (function () {
     var sp = $('#splash'); if (!sp) return;
-    var off = DEMO || !D().settings.splash; try { off = off || matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+    var off = DEMO || !D().settings.splash || lessMotion();
     if (off) { sp.remove(); return; }
-    setTimeout(function () { sp.classList.add('open'); }, 950);
-    setTimeout(function () { sp.remove(); }, 1650);
+    setTimeout(function () { sp.classList.add('open'); }, 1150);
+    setTimeout(function () { sp.remove(); }, 2000);
   })();
   if (Ads) { try { Ads.init(CFG.ads, { pause: function (on) { Pause.ad = !!on; }, home: $('#ad-home') }); Ads.screen(Safe.on ? 'safe' : 'home'); } catch (e) { Ads = null; } }
   if (Store.tampered()) setTimeout(function () { toast('Your saved progress looked changed, so it was reset to keep things fair.', '⚠️', 4500); }, 800);
@@ -2587,7 +2632,7 @@
       Store: Store, Play: Play, Limits: Limits, Engine: E, Bank: Bank, CFG: CFG, InstallAsk: InstallAsk, makePicture: makePicture, sceneOf: sceneOf, Rotate: Rotate, installUrl: installUrl, Badges: Badges, Safe: Safe, Gate: Gate, Amb: Amb, starOf: starOf, setStar: setStar, appLink: appLink,
       solve: function () { if (Play.ctrl) Play.ctrl.debugSolve(); },
       open: function (id, l, mode) { var g = Store.g(id); if (l > g.max) { g.max = l; g.solvedN = Math.max(g.solvedN, l - 1 - g.used); } Play.open(id, l, mode); },
-      tick: function (n) { for (var i = 0; i < n; i++) { if (Limits.kidCounting()) Limits.kidTick(); else if (Limits.counting()) { Limits.tick(); Play.time++; Coach.check(Play.time); } } Play.stats(); },
+      tick: function (n) { for (var i = 0; i < n; i++) { Limits.checkDay(); if (Limits.kidCounting()) { Limits.kidTick(); Today.add(Play.id); } else if (Limits.counting()) { Limits.tick(); Today.add(Play.id); Play.time++; Coach.check(Play.time); } } Play.stats(); },
       view: View, drawCard: drawCard, themes: THEMES
     };
   }

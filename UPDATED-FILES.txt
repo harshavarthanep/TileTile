@@ -1,73 +1,16 @@
-Copy these into your TileTile repo, keeping the same folders (replace when asked). Nothing needs deleting.
+Tile Tile 1.2.0 — updated files (NoAds version)
+Copy these into your repo, keeping the same folders, and replace the old ones.
+Nothing else changes. Then rebuild the apps.
 
-.github/workflows/build-apps.yml
-README.md
-STORE-LISTING.md
-app.js
-build/android-res/drawable-land-hdpi/splash.png
-build/android-res/drawable-land-mdpi/splash.png
-build/android-res/drawable-land-xhdpi/splash.png
-build/android-res/drawable-land-xxhdpi/splash.png
-build/android-res/drawable-land-xxxhdpi/splash.png
-build/android-res/drawable-port-hdpi/splash.png
-build/android-res/drawable-port-mdpi/splash.png
-build/android-res/drawable-port-xhdpi/splash.png
-build/android-res/drawable-port-xxhdpi/splash.png
-build/android-res/drawable-port-xxxhdpi/splash.png
-build/android-res/drawable/splash.png
-build/android-res/mipmap-hdpi/ic_launcher.png
-build/android-res/mipmap-hdpi/ic_launcher_foreground.png
-build/android-res/mipmap-hdpi/ic_launcher_round.png
-build/android-res/mipmap-mdpi/ic_launcher.png
-build/android-res/mipmap-mdpi/ic_launcher_foreground.png
-build/android-res/mipmap-mdpi/ic_launcher_round.png
-build/android-res/mipmap-xhdpi/ic_launcher.png
-build/android-res/mipmap-xhdpi/ic_launcher_foreground.png
-build/android-res/mipmap-xhdpi/ic_launcher_round.png
-build/android-res/mipmap-xxhdpi/ic_launcher.png
-build/android-res/mipmap-xxhdpi/ic_launcher_foreground.png
-build/android-res/mipmap-xxhdpi/ic_launcher_round.png
-build/android-res/mipmap-xxxhdpi/ic_launcher.png
-build/android-res/mipmap-xxxhdpi/ic_launcher_foreground.png
-build/android-res/mipmap-xxxhdpi/ic_launcher_round.png
-download/index.html
-download/media/shot-connect.jpg
-download/media/shot-home.jpg
-download/media/shot-loop.jpg
-download/media/shot-roll.jpg
-download/media/shot-slide.jpg
-icons.js
-icons/apple-touch-icon.png
-icons/icon-192.png
-icons/icon-512.png
-icons/icon-maskable-512.png
-icons/icon.svg
-index.html
-package.json
-privacy.html
-sounds.js
-sounds/birds.mp3
-sounds/bowl.mp3
-sounds/chimes.mp3
-sounds/crickets.mp3
-sounds/drips.mp3
-sounds/fire.mp3
-sounds/frogs.mp3
-sounds/heavyrain.mp3
-sounds/jungle.mp3
-sounds/leaves.mp3
-sounds/lightrain.mp3
-sounds/owl.mp3
-sounds/purr.mp3
-sounds/river.mp3
-sounds/tent.mp3
-sounds/thunder.mp3
-sounds/trees.mp3
-sounds/underwater.mp3
-sounds/waterfall.mp3
-sounds/waves.mp3
-sounds/whale.mp3
-sounds/wind.mp3
-sounds/window.mp3
-styles.css
-sw.js
+  README.md
+  STORE-LISTING.md
+  app.js
+  download/media/shot-connect.jpg
+  download/media/shot-home.jpg
+  download/media/shot-loop.jpg
+  download/media/shot-roll.jpg
+  download/media/shot-slide.jpg
+  engine.js
+  index.html
+  styles.css
+  sw.js

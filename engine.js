@@ -177,14 +177,35 @@
       shuffleArr(r, free);
       var blank = free[0];
       grid[blank] = { k: 'empty', m: 0, fx: false, st: false };
+      // stone blocks are fixed in place (like the start and the goal); the rest are loose pipes
       for (j = 1; j < free.length; j++) {
-        grid[free[j]] = r() < 0.22 ? { k: 'block', m: 0, fx: false, st: false } : { k: 'pipe', m: PIPES[ri(r, 0, 5)], fx: false, st: false };
+        grid[free[j]] = r() < 0.2 ? { k: 'block', m: 0, fx: true, st: false } : { k: 'pipe', m: PIPES[ri(r, 0, 5)], fx: false, st: false };
       }
       var interior = path.slice(1, -1);
       var order = shuffleArr(r, interior.slice());
       var bolts = level < 12 ? 0 : Math.min(3, 1 + Math.floor((level - 12) / 50));
       bolts = Math.min(bolts, Math.max(0, interior.length - 3));
       for (j = 0; j < bolts; j++) grid[order[j]].fx = true;
+      // every loose tile must stay reachable by the empty slot: free up stones that wall part of the board off
+      for (var fix = 0; fix < cells; fix++) {
+        var seen = new Uint8Array(cells), qq = [blank], cut = -1; seen[blank] = 1;
+        while (qq.length) { var cc = qq.pop(); for (var dd = 0; dd < 4; dd++) { var nn = nb(cc, dd, n, n); if (nn >= 0 && !seen[nn] && !grid[nn].fx) { seen[nn] = 1; qq.push(nn); } } }
+        for (i = 0; i < cells && cut < 0; i++) {
+          if (grid[i].fx || seen[i]) continue;
+          // an unreachable loose tile: open the nearest stone next to the reachable area
+          for (var s2 = 0; s2 < cells && cut < 0; s2++) {
+            if (grid[s2].k !== 'block') continue;
+            for (dd = 0; dd < 4; dd++) { nn = nb(s2, dd, n, n); if (nn >= 0 && seen[nn]) { cut = s2; break; } }
+          }
+          if (cut < 0) cut = -2;
+        }
+        if (cut === -1 || cut === -2) {
+          // tiles the empty slot can never reach can't move anyway: show them as fixed so nobody tries
+          for (i = 0; i < cells; i++) if (!grid[i].fx && !seen[i]) grid[i].fx = true;
+          break;
+        }
+        grid[cut] = { k: 'pipe', m: PIPES[ri(r, 0, 5)], fx: false, st: false };
+      }
       var movable = order.slice(bolts), nStars = Math.min(3, movable.length);
       for (j = 0; j < nStars; j++) grid[movable[j]].st = true;
       for (i = 0; i < cells; i++) grid[i].id = i;

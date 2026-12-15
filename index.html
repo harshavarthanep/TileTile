@@ -23,7 +23,7 @@
 </head>
 <body>
 <!-- opening animation -->
-<div id="splash" aria-hidden="true"><div class="sp-half top"></div><div class="sp-half bot"></div>
+<div id="splash" aria-hidden="true"><div class="sp-pane p1"></div><div class="sp-pane p2"></div>
   <div class="sp-in"><div class="sp-logo"><i style="--d:0;background:#FF9500"></i><i style="--d:1;background:#AF52DE"></i><i style="--d:2;background:#34C759"></i><i style="--d:3;background:#007AFF"></i><span class="sp-ring"></span><span class="sp-ring r2"></span></div>
   <b class="sp-word"><span style="--i:0">T</span><span style="--i:1">i</span><span style="--i:2">l</span><span style="--i:3">e</span><span style="--i:4">&nbsp;</span><span style="--i:5">T</span><span style="--i:6">i</span><span style="--i:7">l</span><span style="--i:8">e</span></b></div></div>
 <div id="app">
@@ -55,6 +55,11 @@
       <span class="score-tx"><b>Badges</b><span id="badges-sub">A badge for every 25 levels</span></span>
       <span class="chev-r">›</span>
     </button>
+    <div class="score-row today-row" id="today-row" aria-label="Today">
+      <span class="score-ic today-ic" data-i="clock"></span>
+      <span class="score-tx"><b>Today</b><span id="today-sub">Nothing yet</span></span>
+      <span class="today-bars" id="today-bars" aria-hidden="true"></span>
+    </div>
     <div class="session-pill" id="session-pill" hidden></div>
     <div class="ad-slot" id="ad-home" hidden aria-label="Advertisement"></div>
     <p class="foot">No ads · No tracking · Works offline · Made by H24 Creationz</p>
@@ -113,6 +118,7 @@
       <label class="row"><span class="rl"><i class="sq" style="--c:#FF9500" data-i="layers"></i>Numbers on Slide tiles</span><input type="checkbox" class="switch" id="set-numbers"></label>
       <label class="row"><span class="rl"><i class="sq" style="--c:#34C759" data-i="timer"></i>Frequent breaks <small class="muted">also at 30 & 60 min</small></span><input type="checkbox" class="switch" id="set-frequent"></label>
       <label class="row"><span class="rl"><i class="sq" style="--c:#AF52DE" data-i="sparkle"></i>Opening animation</span><input type="checkbox" class="switch" id="set-splash"></label>
+      <label class="row"><span class="rl"><i class="sq" style="--c:#5856D6" data-i="eye"></i>Less animation <small class="muted">calmer, faster</small></span><input type="checkbox" class="switch" id="set-lessmo"></label>
       <div class="row"><span class="rl"><i class="sq" style="--c:#1C1C1E" data-i="sun"></i>Appearance</span>
         <div class="seg" id="set-theme" role="radiogroup">
           <button data-v="auto">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button>

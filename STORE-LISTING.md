@@ -41,17 +41,18 @@ Tile Tile brings four classic puzzle games together in a clean, minimal design t
 
 🧩 SLIDE – Rebuild the picture. Slide the tiles until the animal, plant or treat is whole again. From 3×3 to 6×6 — or use your own photo.
 🔗 CONNECT – Join matching dots and fill every square. Lines can't cross.
-⚽ ROLL – Slide the blocks to build a road from the ball to the goal, and collect every star on the way.
+⚽ ROLL – Slide the blocks to build a road from the ball to the goal, and collect every star on the way. Stone blocks are fixed – plan your road around them.
 ♾️ LOOP – Turn the tiles until every line meets another. Watch the loops glow when they close.
 
 WHY YOU'LL LOVE IT
 • Endless levels – every level is built from its number, always solvable, never repeated
 • Hints that show you the next moves, then let you make them – and Solve when you're really stuck
 • Stars for every level – replay any level to earn ★★★
-• Rare badges every 25 levels, with your own score card to share
+• Badges every 25 levels that never run out, with your own score card to share
+• Today on the home screen – how long you played and your most-played game
 • 24 nature sounds – rain, thunder, ocean waves, river, waterfall, birds, crickets, campfire, singing bowl and more. Soft real recordings – mix your own calm.
 • Works fully offline – on a plane, in the metro, anywhere
-• Light & dark mode, smooth animations, gentle haptics
+• Light & dark mode, smooth animations (or Less animation), gentle haptics
 • No account, no sign-up
 
 CALM BY DESIGN

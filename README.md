@@ -51,6 +51,7 @@ See **STORE-LISTING.md** (all texts to copy and paste, data-safety and age-ratin
 - **Skip** (1 per 5 solved levels per game; tap twice): the level solves itself on screen, then the Solved card shows.
 - **Badges** every 25 levels per game (needs 92% of the stars). From level 50 the other games must keep up (at most 25 levels
   behind) — Home tells you which to play. Unique names, Silver / Gold / Diamond tiers, level and date earned.
+  Badges never run out — one every 25 levels as far as the levels go (tested to 4,800+ badges; stays quick).
   Ads version: a video counts 1 level toward a game you're behind in (a long one counts 2; with no video, 2 short ads = 1).
 - **Score card** with 10 themes, badge count and top 5 badges, QR code (store apps: the store page). Share or save as PNG.
 - **Shared levels** open for friends who've reached them; otherwise a lock card ("Finish N more levels") opens their current level.
@@ -61,6 +62,14 @@ See **STORE-LISTING.md** (all texts to copy and paste, data-safety and age-ratin
 - **Safe Play** (a locked, puzzles-only mode for anyone — handy when you lend your phone): back needs 4 taps, a break every 10 min (10/15/20/30), and a quick
   question to turn it off. A glass animation closes over the screen when it turns on (can be turned off).
 - **Breaks**: reminders at 90, 120 and 150 min (frequent breaks: also 30 and 60), puzzles pause at 3 hours.
+  Play time starts again after a 30-minute break **or at midnight** (a new day lifts the pause, even if the app stays open).
+- **Today** on Home: minutes / hours played today, a bar per game and the most-played game. Clears every new day.
+- **Roll stones are fixed** (screws, like the start and end), so the road has to go around them. Every level is still
+  solvable — the builder opens a stone if a loose block could otherwise get trapped.
+- **Less animation** (Settings): no opening or glass animation, fewer effects, the Solved card comes sooner.
+  Turns on by itself when the device asks for reduced motion.
+- **Opening animation**: two coloured glass panes (like Safe Play) slide away from the logo — clear on light and dark.
+- **Safe Play** hides Hint, Solve, Skip, peek, share and badges completely (not just greyed out).
 - **Install app** (website version): Settings → Install app, and a friendly invite after a few solved levels (at most 4 times,
   15 levels apart; never in the installed app, the store apps, Safe Play or when added to the Home Screen). Both open the
   download page at its install section, which leads with the visitor's own device.
