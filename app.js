@@ -383,13 +383,51 @@
     var n = parseInt(h, 16); return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
   }
   var _emoji = null;
-  // a soft glow under the current path without canvas blur (shadowBlur is very slow on iPhone): two wide, faint lines
-  function glowStroke(ctx, color, width) {
-    ctx.save(); ctx.setLineDash([]); ctx.strokeStyle = color; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.globalAlpha *= 0.16; ctx.lineWidth = width; ctx.stroke();
-    ctx.globalAlpha *= 1.6; ctx.lineWidth = width * 0.55; ctx.stroke();
-    ctx.restore();
+  // A soft glow layer without the canvas blur filter (shadowBlur is very slow on iPhone): shapes are drawn on a canvas
+  // 6× smaller than the board, then stretched back over it — the stretching makes the smooth halo.
+  var Glow = {
+    c: null, g: null, k: 6, src: null,
+    begin: function (ctx) {
+      if (!ctx.getTransform) return false;
+      var cv = ctx.canvas, w = Math.max(1, Math.ceil(cv.width / this.k)), hh = Math.max(1, Math.ceil(cv.height / this.k));
+      if (!this.c) { this.c = document.createElement('canvas'); this.g = this.c.getContext('2d'); }
+      if (this.c.width !== w || this.c.height !== hh) { this.c.width = w; this.c.height = hh; }
+      this.g.setTransform(1, 0, 0, 1, 0, 0); this.g.clearRect(0, 0, w, hh); this.g.globalAlpha = 1;
+      return true;
+    },
+    match: function (ctx) { var m = ctx.getTransform(), k = this.k; this.g.setTransform(m.a / k, m.b / k, m.c / k, m.d / k, m.e / k, m.f / k); },
+    end: function (ctx, alpha) {
+      var cv = ctx.canvas; ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = alpha;
+      ctx.imageSmoothingEnabled = true; try { ctx.imageSmoothingQuality = 'high'; } catch (e) {}
+      ctx.drawImage(this.c, 0, 0, this.c.width * this.k, this.c.height * this.k); ctx.restore();
+    }
+  };
+  // glow under the current path (hint boxes, Connect lines): drawn wide on the glow layer, then the path itself on top
+  // build(g) draws the path; it is used for the glow, then once more on ctx so the caller can stroke it
+  function glowStroke(ctx, color, width, build) {
+    if (Glow.begin(ctx)) {
+      var g = Glow.g; g.save(); Glow.match(ctx); build(g);
+      g.strokeStyle = color; g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = width * 1.4; g.stroke(); g.restore();
+      Glow.end(ctx, Math.min(1, 0.75 * ctx.globalAlpha));
+    }
+    build(ctx);
   }
+  // Slide pictures as vector art (pics.js): sharp at any size on every device. Loaded once, then reused.
+  var PicArt = {
+    cache: {}, wait: {},
+    get: function (e, cb) {
+      var it = this.cache[e];
+      if (it) { if (it.ok) return it.img; if (cb) (this.wait[e] = this.wait[e] || []).push(cb); return null; }
+      var src = window.TTPICS && window.TTPICS[e]; if (!src) return null;
+      var img = new Image(), self = this; it = this.cache[e] = { img: img, ok: false };
+      if (cb) (this.wait[e] = this.wait[e] || []).push(cb);
+      img.onload = function () { it.ok = true; var w = self.wait[e] || []; self.wait[e] = []; w.forEach(function (f) { try { f(); } catch (x) {} }); };
+      img.onerror = function () { delete self.cache[e]; self.wait[e] = []; };
+      // a fixed width/height so every browser rasterises it crisply at the size it is drawn
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(src.replace('<svg ', '<svg width="1024" height="1024" '));
+      return null;
+    }
+  };
   // An emoji as a finished colour image. Tries the biggest size that really comes out in colour on this device
   // (fill colour pure green: if the result is all green, the device drew a flat shape — try smaller).
   var emojiCache = {}, EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Twemoji Mozilla",sans-serif';
@@ -623,8 +661,12 @@
     g.font = Math.floor(size * 0.56) + 'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Twemoji Mozilla",sans-serif';
     // The picture is drawn small (where every phone draws it in full colour) and then scaled up. Drawn huge, iPhone Safari
     // paints the emoji as a flat shape in the current fill colour — that was the pale, see-through ferris wheel.
-    var em = emojiOK() && emojiImg(L.pic.e);
-    if (em) {
+    var art = PicArt.get(L.pic.e), em = !art && emojiOK() && emojiImg(L.pic.e);
+    if (art) {
+      var asz = size * 0.6; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+      g.drawImage(art, size / 2 - asz / 2, size * 0.53 - asz / 2, asz, asz);
+    } else if (em) {
+      c.fallback = true;
       var dsz = size * 0.56 * em.scale; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
       g.drawImage(em, size / 2 - dsz / 2, size * 0.54 - dsz / 2, dsz, dsz);
     }
@@ -674,7 +716,11 @@
     function ensurePic() {
       if (custom) { pic = custom; return; }
       var need = Math.max(240, Math.min(1200, Math.round(box.s * api.dpr())));
-      if (!pic || Math.abs(picPx - need) > need * 0.25) { pic = makePicture(L, need); picPx = need; }
+      if (!pic || Math.abs(picPx - need) > need * 0.25) {
+        pic = makePicture(L, need); picPx = need;
+        // the vector picture was still loading: swap it in as soon as it is ready
+        if (window.TTPICS && TTPICS[L.pic.e] && !PicArt.get(L.pic.e)) PicArt.get(L.pic.e, function () { if (custom || !box) return; pic = null; ensurePic(); requestDraw(); });
+      }
     }
     // every tile is cut from the picture once, already rounded, at the exact screen size — each frame then only copies
     // finished images (no clipping or scaling per frame: that is what made sliding slow on iPhone)
@@ -727,7 +773,7 @@
           if (spr[id]) ctx.drawImage(spr[id], px, py, w, w);
           if (pv && pvIds[id]) {   // hint preview: the moving tiles get a dotted glow
             anim = true; ctx.save(); ctx.setLineDash([w * 0.07, w * 0.06]); ctx.lineDashOffset = -now() / 40;
-            rr(ctx, px + 2, py + 2, w - 4, w - 4, rad); glowStroke(ctx, api.accent, Math.max(2, w * 0.045) + 10);
+            glowStroke(ctx, api.accent, Math.max(2, w * 0.045) + 10, function (g) { rr(g, px + 2, py + 2, w - 4, w - 4, rad); });
             ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, w * 0.045); ctx.stroke(); ctx.restore();
           }
           if (showNum && !won) {
@@ -937,11 +983,11 @@
           var px = x + (p % n + ox) * cs + gap, py = y + (((p / n) | 0) + oy) * cs + gap, w = cs - gap * 2, cx = px + w / 2, cy = py + w / 2;
           ctx.fillStyle = t.fx ? C.tile_fixed : C.tile; rr(ctx, px, py, w, w, rad); ctx.fill();
           if (pv && pvCells[t.id]) {
-            anim = true; ctx.save(); ctx.setLineDash([w * 0.08, w * 0.06]); ctx.lineDashOffset = -tn / 40; rr(ctx, px + 1.5, py + 1.5, w - 3, w - 3, rad); glowStroke(ctx, accent, 11);
+            anim = true; ctx.save(); ctx.setLineDash([w * 0.08, w * 0.06]); ctx.lineDashOffset = -tn / 40; glowStroke(ctx, accent, 11, function (g) { rr(g, px + 1.5, py + 1.5, w - 3, w - 3, rad); });
             ctx.strokeStyle = accent; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
           }
           if (p === hintCell && tn < hintUntil) {
-            anim = true; ctx.save(); rr(ctx, px + 1.5, py + 1.5, w - 3, w - 3, rad); glowStroke(ctx, accent, 12);
+            anim = true; ctx.save(); glowStroke(ctx, accent, 12, function (g) { rr(g, px + 1.5, py + 1.5, w - 3, w - 3, rad); });
             ctx.strokeStyle = accent; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
           }
           if (t.k === 'block') { drawStone(ctx, px, py, w, t.id); continue; }   // a stone: the only thing that never moves
@@ -1142,25 +1188,38 @@
         if (won && !rainbow) winT = 1;
         if (glow) anim = true;
         ctx.lineWidth = cs * 0.13; ctx.lineCap = 'round';
-        for (var p = 0; p < cells; p++) {
+        var list = [], anyGlow = false, p;
+        for (p = 0; p < cells; p++) {
           var m = cur[p]; if (!m) continue;
           if (ang[p]) { ang[p] *= 0.62; if (Math.abs(ang[p]) < 0.01) ang[p] = 0; else anim = true; }
-          var sh = shapeOf(m), col = p % cols, row = (p / cols) | 0, cx = box.x + col * cs + h, cy = box.y + row * cs + h;
+          var sh = shapeOf(m), col = p % cols, row = (p / cols) | 0;
           var on = won || shapes[p], stroke = on ? lcol : C.fg, blur = 0;
           if (won && rt < 1.4) {
             var wave = rt * 2.2 - (col + row) / (cols + rows);           // a diagonal wave of colour
-            if (wave > 0 && wave < 1.2) { stroke = 'hsl(' + Math.round((col * 47 + row * 31 + rt * 420) % 360) + ',90%,56%)'; blur = cs * 0.55; }
-          } else if (on && !won) blur = cs * 0.28;
-          if (glow && hinted.indexOf(p) >= 0) { stroke = lcol; blur = cs * 0.6; }
-          ctx.save(); ctx.translate(cx, cy); ctx.rotate(sh[1] * Math.PI / 2 + ang[p]);
-          ctx.strokeStyle = stroke;
-          if (won && rt < 1.4) { var sc = 1 + Math.sin(Math.min(1, rt / 1.3) * Math.PI) * 0.07; ctx.scale(sc, sc); }
-          var b = sh[0], r0 = cs * 0.19;
-          // glow without canvas blur (blur is very slow on iPhone): a wide soft line first, then the line itself
-          if (blur) { ctx.save(); ctx.globalAlpha = 0.28; ctx.lineWidth = cs * 0.13 + blur * 0.55; loopShape(ctx, b, h, r0); ctx.restore(); }
-          loopShape(ctx, b, h, r0);
-          ctx.restore();
+            if (wave > 0 && wave < 1.2) { stroke = 'hsl(' + Math.round((col * 47 + row * 31 + rt * 420) % 360) + ',90%,56%)'; blur = 1.6; }
+          } else if (on && !won) blur = 1;
+          if (glow && hinted.indexOf(p) >= 0) { stroke = lcol; blur = 1.8; }
+          if (blur) anyGlow = true;
+          list.push([p, sh, box.x + col * cs + h, box.y + row * cs + h, stroke, blur]);
         }
+        var sc = won && rt < 1.4 ? 1 + Math.sin(Math.min(1, rt / 1.3) * Math.PI) * 0.07 : 1;
+        function place(g, it) { g.translate(it[2], it[3]); g.rotate(it[1][1] * Math.PI / 2 + ang[it[0]]); if (sc !== 1) g.scale(sc, sc); }
+        // the glow: every glowing line is drawn once, wide, on a small layer that is then stretched over the board —
+        // that makes one smooth, even halo (no blur filter: that is very slow on iPhone; no darker spots where lines meet)
+        if (anyGlow && Glow.begin(ctx)) {
+          var gg = Glow.g;
+          list.forEach(function (it) {
+            if (!it[5]) return;
+            gg.save(); Glow.match(ctx); place(gg, it);
+            gg.strokeStyle = it[4]; gg.lineCap = 'round'; gg.lineWidth = cs * (0.17 + 0.1 * it[5]);
+            loopShape(gg, it[1][0], h, cs * 0.19); gg.restore();
+          });
+          Glow.end(ctx, isDark() ? 0.55 : 0.4);
+        }
+        list.forEach(function (it) {
+          ctx.save(); place(ctx, it); ctx.strokeStyle = it[4];
+          loopShape(ctx, it[1][0], h, cs * 0.19); ctx.restore();
+        });
         return anim;
       },
       down: function (x, y) { start = { x: x, y: y }; },
@@ -1352,8 +1411,8 @@
           var gp = L.sol[ghost], gc = PAL[L.dots[ghost].c], fade = Math.min(1, gt / 250, (GHOST_MS - gt) / 450);
           var upto = Math.min(gp.length, 1 + Math.floor(gt / 70));   // drawn from one dot to the other
           ctx.save(); ctx.globalAlpha = fade; ctx.setLineDash([cs * 0.12, cs * 0.14]); ctx.lineDashOffset = -gt / 30;
-          ctx.beginPath(); ctx.moveTo(cx(gp[0]), cy(gp[0])); for (i = 1; i < upto; i++) ctx.lineTo(cx(gp[i]), cy(gp[i]));
-          glowStroke(ctx, gc, cs * 0.13 + cs * 0.3); ctx.strokeStyle = gc; ctx.lineWidth = cs * 0.13; ctx.stroke();
+          glowStroke(ctx, gc, cs * 0.13 + cs * 0.3, function (g) { g.beginPath(); g.moveTo(cx(gp[0]), cy(gp[0])); for (var q = 1; q < upto; q++) g.lineTo(cx(gp[q]), cy(gp[q])); });
+          ctx.strokeStyle = gc; ctx.lineWidth = cs * 0.13; ctx.stroke();
           ctx.setLineDash([]); ctx.lineWidth = cs * 0.06; ctx.strokeStyle = gc;
           [L.dots[ghost].a, L.dots[ghost].b].forEach(function (c) { ctx.beginPath(); ctx.arc(cx(c), cy(c), cs * (0.36 + 0.04 * Math.sin(gt / 120)), 0, 7); ctx.stroke(); });
           ctx.restore();
@@ -1364,8 +1423,8 @@
         if (flash >= 0 && ft < 900 && paths[flash].length > 1) {   // Solve: the new line shines once
           var fp = paths[flash], fc = PAL[L.dots[flash].c];
           ctx.save(); ctx.globalAlpha = 1 - ft / 900;
-          ctx.beginPath(); ctx.moveTo(cx(fp[0]), cy(fp[0])); for (i = 1; i < fp.length; i++) ctx.lineTo(cx(fp[i]), cy(fp[i]));
-          glowStroke(ctx, fc, cs * 0.5); ctx.strokeStyle = '#fff'; ctx.lineWidth = cs * 0.1; ctx.stroke(); ctx.restore();
+          glowStroke(ctx, fc, cs * 0.5, function (g) { g.beginPath(); g.moveTo(cx(fp[0]), cy(fp[0])); for (var q = 1; q < fp.length; q++) g.lineTo(cx(fp[q]), cy(fp[q])); });
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = cs * 0.1; ctx.stroke(); ctx.restore();
           return true;
         }
         return false;
@@ -2599,14 +2658,6 @@
     { id: 'obsidian', name: 'Obsidian', need: 800, bg: ['#000000', '#151517'], fg: '#FFFFFF', sub: '#8E8E93', panel: 'rgba(255,255,255,.06)', pat: 'neon', acc: '#FF375F' }
   ];
   function themeById(id) { for (var i = 0; i < THEMES.length; i++) if (THEMES[i].id === id) return THEMES[i]; return THEMES[0]; }
-  function drawGlyph(g, id, x, y, s, color) {
-    g.save(); g.translate(x, y); g.scale(s / 24, s / 24); g.strokeStyle = color; g.fillStyle = color; g.lineWidth = 2.2; g.lineCap = 'round'; g.lineJoin = 'round';
-    if (id === 'slide') { [[3.5, 3.5], [13, 3.5], [3.5, 13]].forEach(function (p) { rr(g, p[0], p[1], 7.5, 7.5, 2); g.stroke(); }); }
-    else if (id === 'connect') { g.beginPath(); g.arc(6, 6, 2.6, 0, 7); g.stroke(); g.beginPath(); g.arc(18, 18, 2.6, 0, 7); g.stroke(); g.beginPath(); g.moveTo(8.6, 6); g.lineTo(14, 6); g.arcTo(18, 6, 18, 10, 4); g.lineTo(18, 15.4); g.stroke(); }
-    else if (id === 'roll') { g.beginPath(); g.arc(6.5, 6.5, 3, 0, 7); g.stroke(); g.beginPath(); g.moveTo(9.5, 6.5); g.lineTo(14, 6.5); g.arcTo(17.5, 6.5, 17.5, 10, 3.5); g.lineTo(17.5, 20); g.moveTo(14, 20); g.lineTo(21, 20); g.stroke(); }
-    else { g.beginPath(); g.ellipse(7.5, 12, 4.2, 3.8, 0, 0, 7); g.stroke(); g.beginPath(); g.ellipse(16.5, 12, 4.2, 3.8, 0, 0, 7); g.stroke(); }
-    g.restore();
-  }
   function drawCard(cvs, th) {
     var g = cvs.getContext('2d'), W = 1080, H = 1350, d = D(), i, r = E.makeRng(E.hashStr(d.name + th.id));
     var F = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif';
@@ -2624,66 +2675,105 @@
     else if (th.pat === 'holo') { var hg = g.createLinearGradient(0, H, W, 0); ['#FFC6F0', '#C6E3FF', '#D6FFE9', '#FFF4C2', '#E6CCFF'].forEach(function (c, k) { hg.addColorStop(k / 4, alpha(c, 0.55)); }); g.fillStyle = hg; g.fillRect(0, 0, W, H); }
     else if (th.pat === 'neon') { ['#FF375F', '#0A84FF', '#30D158', '#FF9F0A'].forEach(function (c, k) { g.strokeStyle = alpha(c, 0.35); g.lineWidth = 3; g.shadowColor = c; g.shadowBlur = 18; rr(g, 22 + k * 11, 22 + k * 11, W - 44 - k * 22, H - 44 - k * 22, 56 - k * 6); g.stroke(); }); g.shadowBlur = 0; }
     g.restore();
-    // header
-    var logoC = ['#FF9500', '#AF52DE', '#34C759', '#007AFF'];
-    logoC.forEach(function (c, k) { g.fillStyle = c; rr(g, 80 + (k % 2) * 38, 80 + ((k / 2) | 0) * 38, 32, 32, 9); g.fill(); });
-    g.fillStyle = th.fg; g.font = '700 34px ' + F; g.textBaseline = 'middle'; g.textAlign = 'left';
-    g.fillText('TILE TILE', 172, 118);
-    g.textAlign = 'right'; g.fillStyle = th.sub; g.font = '600 26px ' + F;
-    var dt = new Date(); g.fillText(['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][dt.getMonth()] + ' ' + dt.getFullYear(), W - 80, 104);
-    g.fillText('#' + E.hashStr(d.name + d.made).toString(36).slice(0, 6).toUpperCase(), W - 80, 138);
+    // ---- layout: 80 px margins on every side, one rhythm of gaps ----
+    var M = 80, RW = W - 2 * M;
+    // header: the real app icon + the "Tile Tile" wordmark (same as the app), date and card number on the right
+    drawLogo(g, M, 76, 72);
+    g.fillStyle = th.fg; g.font = '800 40px ' + F; g.textBaseline = 'middle'; g.textAlign = 'left';
+    g.fillText('Tile Tile', M + 92, 112);
+    g.textAlign = 'right'; g.fillStyle = th.sub; g.font = '600 25px ' + F;
+    var dt = new Date(); g.fillText(['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][dt.getMonth()] + ' ' + dt.getFullYear(), W - M, 96);
+    g.fillText('#' + E.hashStr(d.name + d.made).toString(36).slice(0, 6).toUpperCase(), W - M, 130);
     // name & rank
     var rk = rankOf(d.solved);
-    g.textAlign = 'left'; g.fillStyle = th.sub; g.font = '600 28px ' + F; g.fillText('PLAYER', 80, 250);
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = th.sub; g.font = '700 26px ' + F; g.fillText('PLAYER', M, 222);
     var fs = 104; g.font = '800 ' + fs + 'px ' + F;
-    while (g.measureText(d.name).width > W - 160 && fs > 40) { fs -= 4; g.font = '800 ' + fs + 'px ' + F; }
-    g.fillStyle = th.fg; g.fillText(d.name, 80, 320);
+    while (g.measureText(d.name).width > RW && fs > 40) { fs -= 4; g.font = '800 ' + fs + 'px ' + F; }
+    g.fillStyle = th.fg; g.fillText(d.name, M - fs * 0.04, 318);
     g.font = '700 30px ' + F; var rt = '★ ' + rk.title, rw = g.measureText(rt).width + 48;
-    g.fillStyle = th.panel; rr(g, 80, 382, rw, 58, 29); g.fill(); g.fillStyle = th.acc; g.fillText(rt, 104, 412);
-    // big number
-    g.fillStyle = th.fg; g.font = '800 200px ' + F; g.textBaseline = 'alphabetic'; g.fillText(String(d.solved), 72, 612);
-    var nw = g.measureText(String(d.solved)).width;
-    g.font = '600 32px ' + F; g.fillStyle = th.sub; g.fillText('puzzles', 92 + nw, 560); g.fillText('solved', 92 + nw, 600);
+    g.fillStyle = th.panel; rr(g, M, 342, rw, 54, 27); g.fill(); g.fillStyle = th.acc; g.textBaseline = 'middle'; g.fillText(rt, M + 24, 370);
+    // big number, with "puzzles solved" sitting on the same baseline
+    g.textBaseline = 'alphabetic'; g.fillStyle = th.fg; g.font = '800 170px ' + F;
+    var num = d.solved.toLocaleString('en-US'), nfs = 170;
+    while (g.measureText(num).width > RW - 230 && nfs > 80) { nfs -= 10; g.font = '800 ' + nfs + 'px ' + F; }
+    var nx = M - nfs * 0.05; g.fillText(num, nx, 556);
+    var nw = g.measureText(num).width;
+    g.font = '600 32px ' + F; g.fillStyle = th.sub; g.fillText('puzzles', nx + nw + 22, 516); g.fillText('solved', nx + nw + 22, 556);
     // mini stats
     var st = d.stats, mins = Math.round(st.time / 60), allStars = 0;
     ORDER.forEach(function (id) { var gm = Store.g(id); for (var l = 1; l < Math.min(gm.max, 200001); l++) allStars += Math.max(0, starOf(gm, l)); });
-    var minis = [[st.best ? st.best + ' day' + (st.best === 1 ? '' : 's') : '—', 'best streak'], [allStars + ' ★', 'stars'], [mins >= 60 ? Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm' : mins + 'm', 'thinking time']];
+    var minis = [[st.best ? st.best + ' day' + (st.best === 1 ? '' : 's') : '—', 'best streak'], [allStars.toLocaleString('en-US') + ' ★', 'stars'], [mins >= 60 ? Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm' : mins + 'm', 'thinking time']];
+    var mw = (RW - 2 * 20) / 3;
     minis.forEach(function (m, k) {
-      var x0 = 80 + k * 312; g.fillStyle = th.panel; rr(g, x0, 640, 292, 104, 26); g.fill();
-      g.fillStyle = th.fg; g.font = '800 40px ' + F; g.textBaseline = 'middle'; g.fillText(m[0], x0 + 26, 678);
-      g.fillStyle = th.sub; g.font = '600 23px ' + F; g.fillText(m[1], x0 + 26, 718);
+      var x0 = M + k * (mw + 20); g.fillStyle = th.panel; rr(g, x0, 592, mw, 100, 26); g.fill();
+      g.textBaseline = 'middle'; g.fillStyle = th.fg; g.font = '800 40px ' + F; g.fillText(m[0], x0 + 26, 628);
+      g.fillStyle = th.sub; g.font = '600 23px ' + F; g.fillText(m[1], x0 + 26, 667);
     });
     // badges: how many, and the top 5 with the level each was earned at
-    g.fillStyle = th.panel; rr(g, 80, 762, 920, 132, 28); g.fill();
-    g.fillStyle = th.sub; g.font = '700 22px ' + F; g.fillText('BADGES', 108, 800);
-    g.fillStyle = th.fg; g.font = '800 58px ' + F; g.fillText(String(d.badges.length), 108, 852);
-    var top = Badges.sorted().slice(0, 5);
-    if (!top.length) { g.fillStyle = th.sub; g.font = '600 24px ' + F; g.fillText('First badge after 25 levels with ★★★', 290, 828); }
+    g.fillStyle = th.panel; rr(g, M, 712, RW, 122, 28); g.fill();
+    g.textBaseline = 'middle'; g.fillStyle = th.sub; g.font = '700 22px ' + F; g.fillText('BADGES', M + 28, 746);
+    g.fillStyle = th.fg; g.font = '800 54px ' + F; g.fillText(d.badges.length.toLocaleString('en-US'), M + 28, 796);
+    var top = Badges.sorted().slice(0, 5), bx = M + 210;
+    if (!top.length) {
+      g.fillStyle = th.panel; rr(g, bx, 738, RW - 238, 70, 20); g.fill();
+      g.fillStyle = th.sub; g.font = '600 25px ' + F; g.fillText('First badge after 25 levels with ★★★', bx + 26, 773);
+    }
     top.forEach(function (b, k) {
-      var cx = 340 + k * 150, cy = 812;
+      var cx = bx + 46 + k * 140, cy = 761;
       drawMedal(g, b, cx, cy, 34);
-      g.fillStyle = th.sub; g.font = '600 19px ' + F; g.textAlign = 'center'; g.fillText(GAMES[b.g].name + ' ' + b.k * CFG.badgeEvery, cx, 872); g.textAlign = 'left';
+      g.fillStyle = th.sub; g.font = '600 19px ' + F; g.textAlign = 'center'; g.fillText(GAMES[b.g].name + ' ' + (b.k * CFG.badgeEvery).toLocaleString('en-US'), cx, 813); g.textAlign = 'left';
     });
-    // games
+    // games — the same icons as on Home
+    var gw = (RW - 20) / 2;
     ORDER.forEach(function (id, k) {
-      var gm = Store.g(id), x0 = 80 + (k % 2) * 468, y0 = 912 + ((k / 2) | 0) * 134;
-      g.fillStyle = th.panel; rr(g, x0, y0, 452, 120, 26); g.fill();
-      g.fillStyle = GAMES[id].color; rr(g, x0 + 20, y0 + 20, 80, 80, 22); g.fill();
-      drawGlyph(g, id, x0 + 32, y0 + 32, 56, '#FFFFFF');
-      g.fillStyle = th.fg; g.font = '700 34px ' + F; g.fillText(GAMES[id].name, x0 + 120, y0 + 44);
-      g.fillStyle = th.sub; g.font = '600 24px ' + F; g.fillText('Level ' + gm.max + ' · ' + gm.solvedN + ' solved', x0 + 120, y0 + 84);
+      var gm = Store.g(id), x0 = M + (k % 2) * (gw + 20), y0 = 852 + ((k / 2) | 0) * 128;
+      g.fillStyle = th.panel; rr(g, x0, y0, gw, 112, 26); g.fill();
+      g.fillStyle = GAMES[id].color; rr(g, x0 + 18, y0 + 16, 80, 80, 22); g.fill();
+      drawIconSVG(g, ICONS[id], x0 + 30, y0 + 28, 56, '#FFFFFF', 2.2);
+      g.textBaseline = 'middle'; g.fillStyle = th.fg; g.font = '700 34px ' + F; g.fillText(GAMES[id].name, x0 + 118, y0 + 40);
+      g.fillStyle = th.sub; g.font = '600 24px ' + F; g.fillText('Level ' + gm.max.toLocaleString('en-US') + ' · ' + gm.solvedN.toLocaleString('en-US') + ' solved', x0 + 118, y0 + 76);
     });
-    // footer with QR (store apps: Google Play / App Store link; website: the download page)
-    var qy = 1196, link = appLink();
-    g.fillStyle = '#FFFFFF'; rr(g, 80, qy - 12, 136, 136, 20); g.fill();
+    // footer with QR (store apps: Google Play / App Store link; website: the download page) — 80 px from the bottom
+    var qs = 156, qy = H - M - qs + 8, link = appLink();
+    g.fillStyle = '#FFFFFF'; rr(g, M, qy, qs, qs, 20); g.fill();
     try {
-      var q = TTQR.make(link), cell = 112 / q.size;
+      var q = TTQR.make(link), cell = Math.max(2, Math.floor((qs - 24) / q.size)), qm = Math.round((qs - cell * q.size) / 2);   // whole-pixel squares with a white border: crisp for scanners
       g.fillStyle = '#000000';
-      for (var yy = 0; yy < q.size; yy++) for (var x2 = 0; x2 < q.size; x2++) if (q.dark(x2, yy)) g.fillRect(92 + x2 * cell, qy + yy * cell, cell + 0.4, cell + 0.4);
+      for (var yy = 0; yy < q.size; yy++) for (var x2 = 0; x2 < q.size; x2++) if (q.dark(x2, yy)) g.fillRect(M + qm + x2 * cell, qy + qm + yy * cell, cell, cell);
     } catch (e) {}
-    g.textBaseline = 'middle'; g.fillStyle = th.fg; g.font = '700 34px ' + F; g.fillText('Can you beat me?', 246, qy + 22);
-    g.fillStyle = th.sub; g.font = '600 25px ' + F; g.fillText(storeName() ? 'Scan to get Tile Tile free — ' + storeName() : 'Scan to play Tile Tile — free, works offline', 246, qy + 66);
-    if (!storeName()) { g.font = '500 22px ' + F; g.fillText(link.replace(/^https?:\/\//, '').replace(/\/$/, ''), 246, qy + 102); }
+    var tx = M + qs + 30, lines = storeName() ? 2 : 3, ty = qy + qs / 2 - (lines - 1) * 20;
+    g.textBaseline = 'middle'; g.fillStyle = th.fg; g.font = '700 34px ' + F; g.fillText('Can you beat me?', tx, ty);
+    g.fillStyle = th.sub; g.font = '600 25px ' + F; g.fillText(storeName() ? 'Scan to get Tile Tile free — ' + storeName() : 'Scan to play Tile Tile — free, works offline', tx, ty + 42);
+    if (!storeName()) { g.font = '500 22px ' + F; g.fillText(link.replace(/^https?:\/\//, '').replace(/\/$/, ''), tx, ty + 78); }
+  }
+  // the app icon itself (white tile, four coloured tiles with the game signs), drawn with the same shapes as icon.svg
+  function drawLogo(g, x, y, s) {
+    g.save(); g.translate(x, y); g.scale(s / 512, s / 512);
+    g.shadowColor = 'rgba(0,0,0,.18)'; g.shadowBlur = 28; g.shadowOffsetY = 8;
+    var bg = g.createLinearGradient(0, 0, 0, 512); bg.addColorStop(0, '#FFFFFF'); bg.addColorStop(1, '#ECECF1');
+    g.fillStyle = bg; rr(g, 0, 0, 512, 512, 116); g.fill();
+    g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0;
+    g.translate(256, 256); g.scale(1.28, 1.28); g.translate(-256, -256);
+    [[104, 104, '#FF9500'], [268, 104, '#AF52DE'], [104, 268, '#34C759'], [268, 268, '#007AFF']].forEach(function (t) { g.fillStyle = t[2]; rr(g, t[0], t[1], 140, 140, 36); g.fill(); });
+    g.fillStyle = '#fff'; [[134, 134], [178, 134], [134, 178]].forEach(function (t) { rr(g, t[0], t[1], 36, 36, 9); g.fill(); });
+    g.strokeStyle = '#fff'; g.lineWidth = 16; g.lineCap = 'round'; g.lineJoin = 'round';
+    if (window.Path2D) ['M305 131a10 10 0 1 0 0.01 0', 'M371 197a10 10 0 1 0 0.01 0', 'M315 141h26a30 30 0 0 1 30 30v26', 'M146 297a13 13 0 1 0 0.01 0', 'M159 310h28a15 15 0 0 1 15 15v43',
+      'M338 338c-9-13-16-19-25-19a19 19 0 0 0 0 38c9 0 16-6 25-19s16-19 25-19a19 19 0 0 1 0 38c-9 0-16-6-25-19Z'].forEach(function (d) { g.stroke(new Path2D(d)); });
+    g.restore();
+  }
+  // draws one of the app's small line icons (the same SVG as on screen) onto a canvas
+  function drawIconSVG(g, svg, x, y, s, color, lw) {
+    g.save(); g.translate(x, y); g.scale(s / 24, s / 24);
+    g.strokeStyle = color; g.fillStyle = color; g.lineWidth = lw || 2; g.lineCap = 'round'; g.lineJoin = 'round';
+    var re = /<(rect|circle|path)([^>]*)\/?>/g, m, at = function (t, k) { var r = new RegExp('\\b' + k + '="([^"]*)"').exec(t); return r ? r[1] : null; };
+    while ((m = re.exec(svg))) {
+      var t = m[2], op = at(t, 'opacity'); g.globalAlpha = op ? +op : 1; g.beginPath();
+      if (m[1] === 'rect') rr(g, +at(t, 'x'), +at(t, 'y'), +at(t, 'width'), +at(t, 'height'), +(at(t, 'rx') || 0));
+      else if (m[1] === 'circle') g.arc(+at(t, 'cx'), +at(t, 'cy'), +at(t, 'r'), 0, Math.PI * 2);
+      else if (window.Path2D) { g.stroke(new Path2D(at(t, 'd'))); continue; }
+      g.stroke();
+    }
+    g.restore();
   }
   // badge medal (card canvas)
   var TIER = { diamond: ['#9BF6FF', '#7B61FF', 'Diamond'], gold: ['#FFE27A', '#F5A623', 'Gold'], silver: ['#F2F2F7', '#A1A1AA', 'Silver'] };
@@ -3145,7 +3235,7 @@
       solve: function () { if (Play.ctrl) Play.ctrl.debugSolve(); },
       open: function (id, l, mode) { var g = Store.g(id); if (l > g.max) { g.max = l; g.solvedN = Math.max(g.solvedN, l - 1 - g.used); } Play.open(id, l, mode); },
       tick: function (n) { for (var i = 0; i < n; i++) { Limits.checkDay(); if (Limits.kidCounting()) { Limits.kidTick(); Today.add(Play.id); } else if (Limits.counting()) { Today.add(Play.id); Limits.tick(); Play.time++; Coach.check(Play.time); } } Play.stats(); },
-      view: View, drawCard: drawCard, themes: THEMES
+      view: View, drawCard: drawCard, themes: THEMES, themeById: themeById
     };
   }
 })();

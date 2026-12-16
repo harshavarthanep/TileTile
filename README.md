@@ -59,6 +59,8 @@ See **STORE-LISTING.md** (all texts to copy and paste, data-safety and age-ratin
   Kept soft and loudness-matched (with a limiter) so they're easy on ears and small speakers. Each downloads the first
   time it's played and then works offline ("Save all sounds for offline" does all at once). Sources: CC0 and Pixabay
   Content License recordings via the open-source Moodist project (no credit required; credited anyway in the app).
+- **Slide pictures** are vector art (`pics.js`, Twemoji by X Corp and contributors, CC-BY 4.0 — credited in Settings →
+  Nature sounds and here), so they are sharp on every phone; iPhone emoji are small bitmaps that blur when stretched.
 - **Safe Play** (a locked, puzzles-only mode for anyone — handy when you lend your phone): back needs 4 taps, a break every 30 min (or 10/15/20), and a quick
   question to turn it off. A glass animation closes over the screen when it turns on (can be turned off).
 - **Breaks**: reminders at 90, 120 and 150 min (frequent breaks: also 30 and 60).
