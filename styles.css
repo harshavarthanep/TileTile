@@ -506,9 +506,10 @@ html.lessmo #splash, html.lessmo #glass { display: none !important; }
 .title-btn strong .chev { position: absolute; right: 0; top: 50%; transform: translateY(-50%); }
 .title-btn.long strong { font-size: 15.5px; } .title-btn.xlong strong { font-size: 13.5px; }
 .warn-btn { position: absolute; right: 100%; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%;
-  color: #FF9500; background: color-mix(in srgb, #FF9500 14%, transparent); animation: warnpulse 2.4s ease-in-out infinite; }
+  color: #FF9500; background: color-mix(in srgb, #FF9500 14%, transparent); }
+.warn-btn::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid #FF9500; opacity: 0; animation: warnring 2.4s ease-out infinite; pointer-events: none; }
+@keyframes warnring { 0% { transform: scale(.85); opacity: .5; } 70%, 100% { transform: scale(1.45); opacity: 0; } }   /* (transform + opacity only: cheap on phones) */
 .warn-btn svg.ic { width: 17px; height: 17px; }
-@keyframes warnpulse { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, #FF9500 18%, transparent); } }
 @media (max-width: 360px) { .warn-btn { width: 26px; height: 26px; } }
 .stats .why { display: block; font-size: 12.5px; margin-top: 2px; color: var(--muted); }
 .stats .why svg.ic { width: 13px; height: 13px; vertical-align: -2px; }
