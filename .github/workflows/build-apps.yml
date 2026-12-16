@@ -28,7 +28,7 @@ jobs:
       - name: Check the files the Android app needs
         run: |
           missing=0
-          for f in package.json capacitor.config.json build/android-res scripts/android-setup.js index.html app.js engine.js icons.js sounds.js sounds config.js; do
+          for f in package.json capacitor.config.json build/android-res scripts/android-setup.js index.html app.js engine.js icons.js pics.js sounds.js sounds config.js; do
             if [ ! -e "$f" ]; then echo "::error::Missing '$f' in the repo — upload it again (see BUILD.md)."; missing=1; fi
           done
           exit $missing
