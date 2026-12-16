@@ -1,6 +1,5 @@
 Tile Tile 1.2.0 — updated files (NoAds version)
-Copy these into your repo, keeping the same folders, and replace the old ones. Then run Actions → Build apps.
+Copy these into your repo and replace the old ones. Then build.
 
   app.js
-  styles.css
   sw.js

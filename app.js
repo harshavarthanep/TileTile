@@ -390,6 +390,25 @@
     ctx.globalAlpha *= 1.6; ctx.lineWidth = width * 0.55; ctx.stroke();
     ctx.restore();
   }
+  // An emoji as a finished colour image. Tries the biggest size that really comes out in colour on this device
+  // (fill colour pure green: if the result is all green, the device drew a flat shape — try smaller).
+  var emojiCache = {}, EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Twemoji Mozilla",sans-serif';
+  function emojiImg(e) {
+    if (emojiCache[e] !== undefined) return emojiCache[e];
+    var sizes = [160, 120, 96, 64, 48], out = null;
+    for (var i = 0; i < sizes.length && !out; i++) {
+      var px = sizes[i], c = document.createElement('canvas'); c.width = c.height = Math.round(px * 1.3);
+      var g = c.getContext('2d');
+      g.font = px + 'px ' + EMOJI_FONT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#00ff00';
+      g.fillText(e, c.width / 2, c.height / 2);
+      var d; try { d = g.getImageData(0, 0, c.width, c.height).data; } catch (x) { out = c; break; }
+      var seen = 0, flat = 0;
+      for (var k = 0; k < d.length; k += 16) if (d[k + 3] > 200) { seen++; if (d[k + 1] > 200 && d[k] < 60 && d[k + 2] < 60) flat++; }
+      if (seen > 20 && flat < seen * 0.5) { c.scale = 1.3; out = c; }
+    }
+    emojiCache[e] = out;
+    return out;
+  }
   function emojiOK() {
     if (_emoji !== null) return _emoji;
     try {
@@ -602,13 +621,12 @@
     if (sc !== 'kitchen') { g.fillStyle = glow; g.fillRect(0, 0, size, size); }
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.font = Math.floor(size * 0.56) + 'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Twemoji Mozilla",sans-serif';
-    // (no text shadow: iPhone Safari blurs the whole emoji when a shadow is set — the picture looked faded)
-    if (emojiOK()) {
-      var gs = g.createRadialGradient(size / 2, size * 0.8, 0, size / 2, size * 0.8, size * 0.26);
-      gs.addColorStop(0, 'rgba(0,0,0,.22)'); gs.addColorStop(1, 'rgba(0,0,0,0)');
-      g.save(); g.fillStyle = gs; g.translate(size / 2, size * 0.8); g.scale(1, 0.28); g.translate(-size / 2, -size * 0.8);
-      g.beginPath(); g.arc(size / 2, size * 0.8, size * 0.26, 0, 7); g.fill(); g.restore();
-      g.fillText(L.pic.e, size / 2, size * 0.54);
+    // The picture is drawn small (where every phone draws it in full colour) and then scaled up. Drawn huge, iPhone Safari
+    // paints the emoji as a flat shape in the current fill colour — that was the pale, see-through ferris wheel.
+    var em = emojiOK() && emojiImg(L.pic.e);
+    if (em) {
+      var dsz = size * 0.56 * em.scale; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+      g.drawImage(em, size / 2 - dsz / 2, size * 0.54 - dsz / 2, dsz, dsz);
     }
     else {
       g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.92)';
