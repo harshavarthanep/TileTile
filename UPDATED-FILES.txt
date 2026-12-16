@@ -1,9 +1,9 @@
-Tile Tile 1.2.0 — updated files (NoAds version)
-Copy these into your repo, keeping the same folders, and replace the old ones.
-pics.js is a NEW file (the Slide pictures). Then run Actions → Build apps.
+Tile Tile 1.2.0 — update r9 (NoAds build)
+Copy these files over your repo (same folders), commit, then rebuild the apps.
 
-  .github/workflows/build-apps.yml
+Changed files:
   README.md
+  STORE-LISTING.md
   app.js
   download/media/shot-card.jpg
   download/media/shot-connect.jpg
@@ -11,7 +11,7 @@ pics.js is a NEW file (the Slide pictures). Then run Actions → Build apps.
   download/media/shot-loop.jpg
   download/media/shot-roll.jpg
   download/media/shot-slide.jpg
+  engine.js
   index.html
-  package.json
-  pics.js
+  styles.css
   sw.js

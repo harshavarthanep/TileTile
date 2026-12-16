@@ -77,13 +77,22 @@
     ['🎨', 'Paint palette'], ['🧩', 'Puzzle piece'], ['🚂', 'Train'], ['🎡', 'Ferris wheel']
   ];
   var picOrder = null;
+  // Every Slide picture is a combination: the main picture, a layout, a time of day and a second picture.
+  // Levels 1–66 are the classic single pictures; after that each "round" of 66 uses a new layout / time / partner,
+  // so the first 102,960 levels never repeat a picture (66 pictures × 6 layouts × 4 times of day × 65 partners) —
+  // and past that the colours, scenery and tile order still differ for every level.
+  var PIC_LAYOUTS = 6, PIC_TIMES = 4;
   function picFor(level) {
     if (!picOrder) {
       picOrder = PICS.map(function (_, i) { return i; });
       shuffleArr(makeRng(hashStr('tile-tile/pictures')), picOrder);
     }
-    var idx = picOrder[(level - 1) % PICS.length];
-    return { i: idx, e: PICS[idx][0], name: PICS[idx][1] };
+    var N = PICS.length, at = (level - 1) % N, round = Math.floor((level - 1) / N), order = picOrder;
+    if (round > 0) { order = picOrder.slice(); shuffleArr(makeRng(hashStr('tile-tile/pictures/' + round)), order); }
+    var idx = order[at];
+    var layout = round === 0 ? 0 : round % PIC_LAYOUTS, time = round === 0 ? 0 : Math.floor(round / PIC_LAYOUTS) % PIC_TIMES;
+    var k = Math.floor(round / (PIC_LAYOUTS * PIC_TIMES)) % (N - 1), comp = (idx + 1 + k) % N;
+    return { i: idx, e: PICS[idx][0], name: PICS[idx][1], round: round, layout: layout, time: time, c: PICS[comp][0], cname: PICS[comp][1] };
   }
   /* ---------------- WORLDS & TWISTS (keeps every game changing as the levels climb) ---------------- */
   // A new world every 50 levels: its own colours and name. World 1 is the classic look.
@@ -124,7 +133,7 @@
     level = clampLevel(level);
     var r = makeRng(seedFor('slide', level));
     var n = slideSize(level), cells = n * n, B = cells - 1;
-    var tw = pickTwist(makeRng(seedFor('slide-tw', level)), level, [['art', 151, grow(level, 151, 4000, 0.25, 0.9)], ['mirror', 301, 0.25]]);
+    var tw = pickTwist(makeRng(seedFor('slide-tw', level)), level, [['art', 151, grow(level, 151, 4000, 0.25, 0.5)], ['mirror', 301, 0.25]]);
     if (level > 1500 && level % 5 === 0) tw = 'art';
     var tiles = []; for (var i = 0; i < cells; i++) tiles.push(i);
     var blank = B, prev = -1;

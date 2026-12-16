@@ -46,7 +46,9 @@ Tile Tile brings four classic puzzle games together in a clean, minimal design t
 
 WHY YOU'LL LOVE IT
 • Endless levels – every level is built from its number, always solvable, never repeated
+• Slide pictures that never repeat – new scenes, times of day and picture pairs as you climb
 • Hints that show you the next moves, then let you make them – and Solve when you're really stuck
+• Tips only when you're stuck, about your own board – never the same tip twice
 • Stars for every level – replay any level to earn ★★★
 • New worlds every 50 levels and new twists as you climb – art pieces, mirror loops, walls, quarries and more
 • Badges every 25 levels that never run out, with your own score card to share

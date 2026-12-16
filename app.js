@@ -36,6 +36,7 @@
   var ORDER = ['slide', 'connect', 'roll', 'loop'], HIST_DAYS = 800;
   var PAL = ['#FF3B30', '#FF9500', '#FFCC00', '#34C759', '#00C7BE', '#007AFF', '#5856D6', '#AF52DE', '#FF2D55', '#A2845E'];
   var ICONS = {
+    share: '<svg viewBox="0 0 24 24"><path d="M12 15V3.5M7.5 8L12 3.5 16.5 8"/><path d="M8 11H6.5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2H16"/></svg>',
     slide: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="2"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="2"/><path d="M15.5 16.75h5M18 14.25v5" opacity=".55"/></svg>',
     connect: '<svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.6"/><circle cx="18" cy="18" r="2.6"/><path d="M8.6 6H14a4 4 0 0 1 4 4v5.4"/></svg>',
     roll: '<svg viewBox="0 0 24 24"><circle cx="6.5" cy="6.5" r="3"/><path d="M9.5 6.5H14a3.5 3.5 0 0 1 3.5 3.5v10"/><path d="M14 20h7"/></svg>',
@@ -386,7 +387,7 @@
   // A soft glow layer without the canvas blur filter (shadowBlur is very slow on iPhone): shapes are drawn on a canvas
   // 6× smaller than the board, then stretched back over it — the stretching makes the smooth halo.
   var Glow = {
-    c: null, g: null, k: 6, src: null,
+    c: null, g: null, k: 1, src: null,   // k: 1 = full resolution, so the glow band is crisp (bigger k = softer)
     begin: function (ctx) {
       if (!ctx.getTransform) return false;
       var cv = ctx.canvas, w = Math.max(1, Math.ceil(cv.width / this.k)), hh = Math.max(1, Math.ceil(cv.height / this.k));
@@ -407,8 +408,8 @@
   function glowStroke(ctx, color, width, build) {
     if (Glow.begin(ctx)) {
       var g = Glow.g; g.save(); Glow.match(ctx); build(g);
-      g.strokeStyle = color; g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = width * 1.4; g.stroke(); g.restore();
-      Glow.end(ctx, Math.min(1, 0.75 * ctx.globalAlpha));
+      g.strokeStyle = color; g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = width; g.stroke(); g.restore();
+      Glow.end(ctx, Math.min(1, 0.34 * ctx.globalAlpha));
     }
     build(ctx);
   }
@@ -647,30 +648,52 @@
       }
     }
   }
+  function picText(L) {
+    if (L.tw === 'art') return 'You rebuilt the art piece.';
+    var P = L.pic, t = ['', ' at sunset', ' at night', ' at dawn'][P.time || 0];
+    return 'You rebuilt the ' + P.name + ' ' + P.e + (P.round ? ' with the ' + P.cname + ' ' + P.c : '') + t + '.';
+  }
   function makePicture(L, size) {
     var c = document.createElement('canvas'); c.width = c.height = size;
     var g = c.getContext('2d'), h = L.hue, r = E.makeRng(L.deco), sc = sceneOf(L.pic.name);
     if (L.tw === 'art') { drawArt(g, size, L.art || 0, h, r); return c; }
     if (L.tw === 'mirror') { g.translate(size, 0); g.scale(-1, 1); }
     drawScene(g, size, sc, h, r);
+    var P = L.pic, S = size, lay = P.round ? P.layout : -1;
+    // time of day (from level 67): sunset, night or dawn light over the scene
+    if (P.time === 1) { var sg = g.createLinearGradient(0, 0, 0, S); sg.addColorStop(0, 'rgba(255,110,60,.42)'); sg.addColorStop(1, 'rgba(255,200,90,.12)'); g.fillStyle = sg; g.fillRect(0, 0, S, S); }
+    else if (P.time === 2) {
+      g.fillStyle = 'rgba(12,18,58,.55)'; g.fillRect(0, 0, S, S);
+      g.fillStyle = 'rgba(255,255,255,.9)'; for (var st = 0; st < 26; st++) { g.beginPath(); g.arc(r() * S, r() * S * 0.5, S * (0.002 + r() * 0.004), 0, 7); g.fill(); }
+      g.fillStyle = '#FFF3C4'; g.beginPath(); g.arc(S * 0.82, S * 0.16, S * 0.06, 0, 7); g.fill();
+      g.fillStyle = 'rgba(12,18,58,.85)'; g.beginPath(); g.arc(S * 0.845, S * 0.145, S * 0.052, 0, 7); g.fill();
+    } else if (P.time === 3) { var dg = g.createLinearGradient(0, 0, 0, S); dg.addColorStop(0, 'rgba(255,160,200,.34)'); dg.addColorStop(1, 'rgba(160,190,255,.14)'); g.fillStyle = dg; g.fillRect(0, 0, S, S); }
     // soft light behind the picture so it stands out on any scene
-    var glow = g.createRadialGradient(size / 2, size * 0.52, size * 0.05, size / 2, size * 0.52, size * 0.42);
-    glow.addColorStop(0, 'rgba(255,255,255,.55)'); glow.addColorStop(1, 'rgba(255,255,255,0)');
-    if (sc !== 'kitchen') { g.fillStyle = glow; g.fillRect(0, 0, size, size); }
+    var gx = lay === 3 ? 0.32 : lay === 1 ? 0.44 : lay === 5 ? 0.56 : 0.5, gy = lay === 5 ? 0.58 : 0.52;
+    var glow = g.createRadialGradient(S * gx, S * gy, S * 0.05, S * gx, S * gy, S * 0.42);
+    glow.addColorStop(0, 'rgba(255,255,255,' + (P.time === 2 ? 0.28 : 0.55) + ')'); glow.addColorStop(1, 'rgba(255,255,255,0)');
+    if (sc !== 'kitchen' && lay !== 4) { g.fillStyle = glow; g.fillRect(0, 0, S, S); }
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = Math.floor(size * 0.56) + 'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Twemoji Mozilla",sans-serif';
-    // The picture is drawn small (where every phone draws it in full colour) and then scaled up. Drawn huge, iPhone Safari
-    // paints the emoji as a flat shape in the current fill colour — that was the pale, see-through ferris wheel.
-    var art = PicArt.get(L.pic.e), em = !art && emojiOK() && emojiImg(L.pic.e);
-    if (art) {
-      var asz = size * 0.6; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-      g.drawImage(art, size / 2 - asz / 2, size * 0.53 - asz / 2, asz, asz);
-    } else if (em) {
-      c.fallback = true;
-      var dsz = size * 0.56 * em.scale; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-      g.drawImage(em, size / 2 - dsz / 2, size * 0.54 - dsz / 2, dsz, dsz);
-    }
-    else {
+    // where the pictures go: [emoji, centre x, centre y, size] — six layouts, each with a second picture
+    var spots = [[P.e, 0.5, 0.53, 0.6]];
+    if (lay === 0) spots = [[P.e, 0.5, 0.55, 0.56], [P.c, 0.2, 0.2, 0.2]];
+    else if (lay === 1) spots = [[P.e, 0.42, 0.5, 0.54], [P.c, 0.78, 0.76, 0.3]];
+    else if (lay === 2) spots = [[P.c, 0.5, 0.2, 0.2], [P.e, 0.19, 0.58, 0.32], [P.e, 0.5, 0.55, 0.36], [P.e, 0.81, 0.58, 0.32]];
+    else if (lay === 3) spots = [[P.e, 0.32, 0.56, 0.46], [P.c, 0.74, 0.5, 0.38]];
+    else if (lay === 4) { spots = []; for (var gy2 = 0; gy2 < 3; gy2++) for (var gx2 = 0; gx2 < 3; gx2++) spots.push([(gx2 + gy2) % 2 ? P.c : P.e, 0.2 + gx2 * 0.3, 0.2 + gy2 * 0.3, 0.25]); }
+    else if (lay === 5) spots = [[P.c, 0.17, 0.22, 0.14], [P.c, 0.33, 0.13, 0.11], [P.c, 0.13, 0.4, 0.1], [P.e, 0.57, 0.58, 0.6]];
+    // The pictures are vector art (pics.js). If one is not ready yet, the emoji font is used (drawn small, where every
+    // phone draws it in full colour, then scaled — iPhone paints huge emoji as a flat shape) and the art is swapped in.
+    var drawn = 0; c.pending = [];
+    spots.forEach(function (sp) {
+      var art = PicArt.get(sp[0]), sz = S * sp[3];
+      g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+      if (art) { g.drawImage(art, S * sp[1] - sz / 2, S * sp[2] - sz / 2, sz, sz); drawn++; return; }
+      if (window.TTPICS && TTPICS[sp[0]]) c.pending.push(sp[0]);
+      var em = emojiOK() && emojiImg(sp[0]);
+      if (em) { var dsz = sz * 0.93 * em.scale; g.drawImage(em, S * sp[1] - dsz / 2, S * sp[2] - dsz / 2, dsz, dsz); drawn++; }
+    });
+    if (!drawn) {
       g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.92)';
       g.beginPath(); g.arc(size / 2, size * 0.5, size * 0.3, 0, Math.PI * 2); g.fill();
       g.fillStyle = 'hsl(' + h + ',55%,32%)';
@@ -678,6 +701,7 @@
       while (g.measureText(L.pic.name).width > size * 0.54 && fs > 10) { fs -= 2; g.font = '700 ' + fs + 'px -apple-system,system-ui,sans-serif'; }
       g.fillText(L.pic.name, size / 2, size * 0.5);
     }
+    c.fallback = c.pending.length > 0;
     return c;
   }
   // runs a list of taps one after another (used by hints) — finishes in about 2.5 seconds at most
@@ -703,7 +727,7 @@
   /* ================= GAME: SLIDE ================= */
   function SlideCtrl(L, saved, api, opt) {
     var n = L.n, cells = n * n, B = cells - 1;
-    var tiles = L.tiles.slice();
+    var tiles = L.tiles.slice(), mh = [];
     if (saved && Array.isArray(saved.tiles) && saved.tiles.length === cells &&
         saved.tiles.slice().sort(function (a, b) { return a - b; }).every(function (v, i) { return v === i; })) tiles = saved.tiles.slice();
     var won = false, winT = 0;
@@ -719,7 +743,8 @@
       if (!pic || Math.abs(picPx - need) > need * 0.25) {
         pic = makePicture(L, need); picPx = need;
         // the vector picture was still loading: swap it in as soon as it is ready
-        if (window.TTPICS && TTPICS[L.pic.e] && !PicArt.get(L.pic.e)) PicArt.get(L.pic.e, function () { if (custom || !box) return; pic = null; ensurePic(); requestDraw(); });
+        var left = (pic.pending || []).length, again = function () { if (--left > 0 || custom || !box) return; pic = null; ensurePic(); requestDraw(); };
+        (pic.pending || []).forEach(function (e) { if (PicArt.get(e, again)) again(); });
       }
     }
     // every tile is cut from the picture once, already rounded, at the exact screen size — each frame then only copies
@@ -750,10 +775,10 @@
       if (!auto) api.before();
       if (pr === br) { step = pc < bc ? -1 : 1; for (c = bc; c !== pc; c += step) { tiles[pr * n + c] = tiles[pr * n + c + step]; count++; } }
       else { step = pr < br ? -1 : 1; for (r = br; r !== pr; r += step) { tiles[r * n + bc] = tiles[(r + step) * n + bc]; count++; } }
-      tiles[p] = B; blank = p;
+      tiles[p] = B; blank = p; if (!auto) { mh.push(p); if (mh.length > 40) mh.shift(); }
       if (auto === 'preview') return true;
       api.after(count, 'move', auto);
-      if (solved()) { won = true; api.solved({ text: custom ? 'You rebuilt your photo.' : (L.tw === 'art' ? 'You rebuilt the art piece.' : 'You rebuilt the ' + L.pic.name + ' ' + L.pic.e) }); }
+      if (solved()) { won = true; api.solved({ text: custom ? 'You rebuilt your photo.' : picText(L) }); }
       return true;
     }
     return {
@@ -853,7 +878,25 @@
       restore: function (t) { tiles = t.slice(); blank = tiles.indexOf(B); },
       serialize: function () { return { tiles: (pv || tiles).slice() }; },
       stats: function () { return ''; },
-      debugSolve: function () { pv = null; tiles = tiles.map(function (_, i) { return i; }); blank = B; won = true; api.solved({ text: (L.tw === 'art' ? 'You rebuilt the art piece.' : 'You rebuilt the ' + L.pic.name + ' ' + L.pic.e) }); },
+      // what the coach sees: progress (row by row) and tips that fit this exact board
+      coach: function () {
+        var rowsDone = 0, r, c, i, numbers = api.setting('numbers');
+        for (r = 0; r < n - 2; r++) { var ok = true; for (c = 0; c < n; c++) if (tiles[r * n + c] !== r * n + c) ok = false; if (!ok) break; rowsDone++; }
+        var nextRow = rowsDone, inRow = 0, missing = [];
+        for (c = 0; c < n; c++) { i = nextRow * n + c; if (tiles[i] === i) inRow++; else missing.push(i + 1); }
+        var home = 0; for (i = 0; i < cells; i++) if (tiles[i] === i && i !== B) home++;
+        var tips = [];
+        // back and forth: the last moves only touched two places
+        var last = mh.slice(-8), uniq = {}; last.forEach(function (x) { uniq[x] = 1; });
+        if (last.length >= 8 && Object.keys(uniq).length <= 3) tips.push(['swing', 'You\'re sliding the same pieces back and forth. To move one piece, walk the empty space around it — like turning a wheel.']);
+        if (rowsDone >= n - 2) tips.push(['last2', 'Only the last two rows are left. Do them one column at a time from the left: put the top piece of a column in place, then bring its partner right under it.']);
+        else if (rowsDone > 0) tips.push(['row' + rowsDone, 'The top ' + (rowsDone === 1 ? 'row is' : rowsDone + ' rows are') + ' done — don\'t touch ' + (rowsDone === 1 ? 'it' : 'them') + ' now. Next, row ' + (rowsDone + 1) + ': ' + inRow + ' of ' + n + ' pieces are in place' + (numbers && missing.length <= 4 ? ' (still missing: ' + missing.join(', ') + ')' : '') + '.']);
+        else if (inRow > 0) tips.push(['top' + inRow, inRow + ' of ' + n + ' top-row pieces are home. Finish the top row first; the last two pieces of a row go in together — park the last one under its spot, then slide both in.']);
+        else tips.push(['corner', 'Start with the top-left corner: find the piece with the top-left of the picture and steer it up there, then move along the top row.']);
+        if (home < cells * 0.2 && !api.setting('numbers')) tips.push(['nums', 'Tip: Numbers on tiles (More ⋯) shows where each piece belongs — handy for busy pictures.']);
+        return { p: rowsDone * n + inRow + home * 0.01, tips: tips, broke: rowsDone < (this._bestRows || 0) ? ['broke', 'That move took a finished row apart. Undo puts it back.'] : null, _r: (this._bestRows = Math.max(this._bestRows || 0, rowsDone)) };
+      },
+      debugSolve: function () { pv = null; tiles = tiles.map(function (_, i) { return i; }); blank = B; won = true; api.solved({ text: picText(L) }); },
       get won() { return won; }, get busy() { return busy; }
     };
   }
@@ -1098,6 +1141,22 @@
       restore: function (s) { grid = s.g.slice(); log.length = Math.min(log.length, s.l); off = {}; trace = E.rollTrace(grid, n); },
       serialize: function () { return { v: 3, order: (pv || grid).map(function (t) { return t.id; }), log: log.slice(-2000) }; },
       stats: function () { var on = 0; trace.path.forEach(function (c) { if (grid[c].st) on++; }); return L.stars ? ' · <b>★ ' + (ball || won ? (ballDone && !ball ? on : collected) : on) + '/' + L.stars + '</b>' : ''; },
+      coach: function () {
+        var tr = E.rollTrace(grid, n), reach = Math.max(0, tr.path.length - 1), sp = L.path, tips = [];
+        var DIRN = ['up', 'right', 'down', 'left'];
+        function dirTo(a, b) { var ar = (a / n) | 0, ac = a % n, br = (b / n) | 0, bc = b % n; return br < ar ? 0 : bc > ac ? 1 : br > ar ? 2 : 3; }
+        var onTrack = true; for (var j = 0; j < tr.path.length; j++) if (tr.path[j] !== sp[j]) { onTrack = false; break; }
+        var last = log.slice(-8), uniq = {}; last.forEach(function (x) { uniq[x] = 1; });
+        if (last.length >= 8 && Object.keys(uniq).length <= 3) tips.push(['swing', 'Those last moves just swap the same blocks. Move other blocks out of the way first to open a path for the piece you need.']);
+        if (onTrack && reach + 1 < sp.length) {
+          var at = sp[reach + 1], from = sp[reach], to = sp[reach + 2];
+          var straight = to != null && dirTo(from, at) === dirTo(at, to);
+          tips.push(['next' + reach, (reach ? 'The road from the ball already reaches ' + reach + ' piece' + (reach === 1 ? '' : 's') + '. ' : '') + 'It goes on ' + DIRN[dirTo(from, at)] + ' from there: that square needs ' + (to == null ? 'to lead into the goal' : straight ? 'a straight piece' : 'a corner piece turning ' + DIRN[dirTo(at, to)]) + '.']);
+        } else if (!onTrack && reach > 0) tips.push(['off' + reach, 'Your road turns away from the goal after ' + reach + ' piece' + (reach === 1 ? '' : 's') + '. The goal is further ' + DIRN[dirTo(sp[reach], sp[sp.length - 1])] + ' — try a different piece there.']);
+        var e = sp[sp.length - 1], e1 = sp[sp.length - 2];
+        tips.push(['goal', 'Work backwards too: the road has to reach the goal from ' + (['above', 'the right', 'below', 'the left'][dirTo(e, e1)]) + '. Get that last piece in place, then join the two halves.']);
+        return { p: onTrack ? reach : reach * 0.5, tips: tips };
+      },
       debugSolve: function () { if (pv) { grid = pv; pv = null; } var g = []; grid.forEach(function (t) { g[t.id] = t; }); grid = g; trace = E.rollTrace(grid, n); if (trace.ok) startBall(); },
       get won() { return won; }, get busy() { return busy || !!(ball && !won); }
     };
@@ -1108,7 +1167,7 @@
     var rows = L.rows, cols = L.cols, cells = rows * cols;
     function rotEq(a, b) { for (var k = 0; k < 4; k++) { if (a === b) return true; a = E.rot(a); } return false; }
     function validCur(c) { return Array.isArray(c) && c.length === cells && c.every(function (m, j) { return typeof m === 'number' && rotEq(m, L.sol[j]); }); }
-    var cur = L.cur.slice(), won = false, winT = 0;
+    var cur = L.cur.slice(), won = false, winT = 0, mh = [];
     if (opt.done) { cur = (saved && validCur(saved.cur) && E.loopSolved(saved.cur, rows, cols)) ? saved.cur.slice() : L.sol.slice(); won = true; winT = 1; }
     else if (saved && validCur(saved.cur)) cur = saved.cur.slice();
     var ang = new Float32Array(cells), box = { x: 0, y: 0, cs: 40 }, start = null, glowUntil = 0, busy = false, hinted = [], rainbow = 0, ver = 0, litVer = -1, lit = null, pv = null;
@@ -1157,7 +1216,7 @@
     }
     function tap(p) {
       if (won || busy || p < 0 || cur[p] === 0) return;
-      api.before(); cur[p] = E.rot(cur[p]); ang[p] -= Math.PI / 2; api.after(1, 'tap'); check();
+      api.before(); cur[p] = E.rot(cur[p]); ang[p] -= Math.PI / 2; mh.push(p); if (mh.length > 40) mh.shift(); api.after(1, 'tap'); check();
     }
     function loopShape(ctx, b, h, r0) {
       if (b === 1) {
@@ -1180,7 +1239,8 @@
     function rotEq0(a, b) { return a === b; }
     function turnTo(p) { var k = 0; while (cur[p] !== L.sol[p] && k < 4) { cur[p] = E.rot(cur[p]); ang[p] -= Math.PI / 2; k++; } }
     return {
-      layout: function (w, h) { var cs = Math.floor(Math.min((w - 4) / cols, (h - 4) / rows)); box = { cs: Math.max(12, cs), x: Math.round((w - cs * cols) / 2), y: Math.round((h - cs * rows) / 2) }; },
+      // lines run to the edge of their tile (plus round ends, glow and the win bounce): keep a margin of ~1/6 tile round the board
+      layout: function (w, h) { var cs = Math.floor(Math.min((w - 8) / (cols + 0.34), (h - 8) / (rows + 0.34))); box = { cs: Math.max(12, cs), x: Math.round((w - cs * cols) / 2), y: Math.round((h - cs * rows) / 2) }; },
       draw: function (ctx) {
         var cs = box.cs, h = cs / 2, anim = false, tn = now(), glow = tn < glowUntil, shapes = closedShapes();
         var rt = rainbow ? (tn - rainbow) / 1000 : 9;   // rainbow sweep after the last line closes (about 1.3 s)
@@ -1211,10 +1271,10 @@
           list.forEach(function (it) {
             if (!it[5]) return;
             gg.save(); Glow.match(ctx); place(gg, it);
-            gg.strokeStyle = it[4]; gg.lineCap = 'round'; gg.lineWidth = cs * (0.17 + 0.1 * it[5]);
+            gg.strokeStyle = it[4]; gg.lineCap = 'round'; gg.lineWidth = cs * (0.13 + 0.1 * it[5]);
             loopShape(gg, it[1][0], h, cs * 0.19); gg.restore();
           });
-          Glow.end(ctx, isDark() ? 0.55 : 0.4);
+          Glow.end(ctx, isDark() ? 0.36 : 0.26);
         }
         list.forEach(function (it) {
           ctx.save(); place(ctx, it); ctx.strokeStyle = it[4];
@@ -1283,6 +1343,21 @@
       restore: function (c) { cur = c.slice(); ver++; },
       serialize: function () { return { cur: (pv || cur).slice() }; },
       stats: function () { return ''; },
+      coach: function () {
+        var off = { top: 0, bottom: 0, left: 0, right: 0 }, ends = 0, p, r, c, m, tips = [], O = { 1: 4, 2: 8, 4: 1, 8: 2 };
+        for (p = 0; p < cells; p++) {
+          m = cur[p]; if (!m) continue; r = (p / cols) | 0; c = p % cols;
+          if ((m & 1) && r === 0) off.top++; if ((m & 4) && r === rows - 1) off.bottom++; if ((m & 8) && c === 0) off.left++; if ((m & 2) && c === cols - 1) off.right++;
+          [[1, -cols, r > 0], [2, 1, c < cols - 1], [4, cols, r < rows - 1], [8, -1, c > 0]].forEach(function (d) { if ((m & d[0]) && d[2] && !(cur[p + d[1]] & O[d[0]])) ends++; });
+        }
+        var offAll = off.top + off.bottom + off.left + off.right, worst = Object.keys(off).sort(function (a, b) { return off[b] - off[a]; })[0];
+        var last = mh.slice(-10), uniq = {}; last.forEach(function (x) { uniq[x] = 1; });
+        if (last.length >= 10 && Object.keys(uniq).length <= 2) tips.push(['swing', 'You keep turning the same tile. Look at its neighbours first — the right turn is the one where every end meets a matching end.']);
+        if (offAll) tips.push(['edge' + offAll, offAll + ' line' + (offAll === 1 ? ' points' : 's point') + ' off the board (most on the ' + worst + ' edge). Lines can never leave the board — turn those tiles inwards.']);
+        if (ends) tips.push(['ends' + Math.min(ends, 9), ends + ' loose end' + (ends === 1 ? '' : 's') + ' left. Look for a tile with only one way to fit (often next to an edge or an empty square) and lock that one first.']);
+        tips.push(['corner', 'Corner tiles can only bend inwards, and edge tiles can\'t point outwards. Fix the border first, then work towards the middle.']);
+        return { p: -(offAll * 2 + ends), tips: tips };
+      },
       debugSolve: function () { pv = null; busy = false; cur = L.sol.slice(); api.redraw(); check(); },
       get won() { return won; }, get busy() { return busy; }
     };
@@ -1473,6 +1548,30 @@
       restore: function (s) { paths = s.map(function (p) { return p.slice(); }); },
       serialize: function () { return { paths: clone() }; },
       stats: function () { var d = 0; for (var k = 0; k < K; k++) if (complete(k)) d++; return ' · Pairs <b>' + d + '/' + K + '</b> · Filled <b>' + Math.round(filledCount() / open * 100) + '%</b>'; },
+      coach: function () {
+        var NAMES = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'indigo', 'purple', 'pink', 'brown'];
+        var nm = function (k) { return NAMES[L.dots[k].c] || 'that'; }, done = [], open2 = [], tips = [], filled = filledCount(), k;
+        for (k = 0; k < K; k++) (complete(k) ? done : open2).push(k);
+        var empty = open - filled;
+        if (!open2.length && empty > 0) tips.push(['fill', 'Every colour is joined, but ' + empty + ' square' + (empty === 1 ? ' is' : 's are') + ' still empty. Each square must be used — stretch a nearby line through ' + (empty === 1 ? 'it' : 'them') + '.']);
+        // a joined colour that takes a different way than the puzzle needs, while others are still open
+        if (open2.length) for (k = 0; k < K; k++) {
+          if (!complete(k)) continue;
+          var a = paths[k].join(','), sl = L.sol[k], b = sl.join(','), b2 = sl.slice().reverse().join(',');
+          if (a !== b && a !== b2) { tips.push(['route' + k, 'Stuck? The ' + nm(k) + ' line may be in the way: it\'s joined, but by a route the others can\'t get around. Try it along a different path.']); break; }
+        }
+        // the open colour with the fewest free ways out of its dots
+        var best = -1, bestFree = 9;
+        open2.forEach(function (k2) {
+          if (paths[k2].length > 2) return;
+          var d = L.dots[k2], free = 0;
+          [d.a, d.b].forEach(function (cc) { [-n, 1, n, -1].forEach(function (st, si) { var q = cc + st; if ((si === 1 && cc % n === n - 1) || (si === 3 && cc % n === 0) || q < 0 || q >= cells) return; if (!wall[q] && endColor[q] < 0) free++; }); });
+          if (free < bestFree) { bestFree = free; best = k2; }
+        });
+        if (best >= 0) tips.push(['start' + best, 'Try ' + nm(best) + ' next — its dots have the fewest ways out, so its route is the easiest to work out.']);
+        if (done.length === 0) tips.push(['edges', 'Lines love the edges: start with a pair of dots that sit near a wall or a corner and hug the border.']);
+        return { p: done.length * 10 + filled / Math.max(1, open), tips: tips };
+      },
       debugSolve: function () { paths = L.sol.map(function (s) { return s.slice(); }); check(); api.redraw(); },
       autoSolve: function () {
         if (won) return;
@@ -1590,28 +1689,34 @@
     t.classList.add('show');
     clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('show'); }, ms || 2400);
   }
+  // The coach watches how the level is going (not the clock alone): it only speaks when progress has stopped for a
+  // while, says something about this exact board (what's done, what's next, what keeps going wrong), at most 3 times
+  // per level, never the same thing twice, and stays quiet right after a hint. Settings → Tips when stuck turns it off.
   var Coach = {
-    shown: {},
-    reset: function () { this.shown = {}; },
-    tips: {
-      slide: 'Solve the top row first, then the next one. Save the last two rows for the end.',
-      connect: 'Start with dots near the edges and corners — they have the fewest ways to go.',
-      roll: 'Tiles with screws never move — build the road around them. Work backwards from the goal.',
-      loop: 'Corners and edges only fit one way. Lock those in first, then move inwards.'
-    },
-    say: function (key, msg, icon) { if (this.shown[key]) return; this.shown[key] = 1; toast(msg, icon, 5000); },
+    st: null,
+    reset: function () { this.st = { best: -1e9, bestT: 0, mv0: 0, said: {}, n: 0, lastT: -999 }; },
+    say: function (msg, icon) { toast(msg, icon || '💡', 6500); },
     check: function (t) {
-      if (!Play.ctrl || Play.won || Play.mode === 'view' || DEMO || !D().settings.tips) return;
-      var name = D().name, g = Store.g(Play.id), G = GAMES[Play.id].name, total = D().solved;
-      if (t === 60) this.say('t60', this.tips[Play.id], '💡');
-      else if (t === 150) this.say('t150', g.solvedN > 0
-        ? name + ', you\'ve already solved ' + g.solvedN + ' ' + G + ' level' + (g.solvedN === 1 ? '' : 's') + '. This one is next — you\'ve got this!'
-        : 'Every expert started at level one, ' + name + '. Keep going!', '💪');
-      else if (t === 270) {
-        var n = Bank.count(Play.id === 'slide' ? 'hints' : 'hints');
-        var sv = Bank.count('solves');
-        this.say('t270', n ? 'Stuck? A hint shows you the next moves (' + n + ' left). Even the best players use them.' : sv ? 'Really stuck? Solve does one part for you (' + sv + ' left).' : 'Take a breath and look again — the answer is often in the corners.', n ? '🧠' : sv ? '🪄' : '🌿');
-      } else if (t === 420) this.say('t420', 'That\'s real focus, ' + name + '. ' + (total ? total + ' puzzles solved so far — you don\'t give up easily. ' : '') + 'Try Undo a few steps and take a new route.', '🌟');
+      if (!Play.ctrl || Play.won || Play.mode === 'view' || DEMO || !D().settings.tips || Play.skipping) return;
+      if (!this.st) this.reset();
+      var s = this.st, info = null;
+      try { info = Play.ctrl.coach ? Play.ctrl.coach() : null; } catch (e) { info = null; }
+      if (!info) return;
+      if (info.p > s.best + 1e-9) { s.best = info.p; s.bestT = t; s.mv0 = Play.moves; }   // progress: the clock starts again
+      if (s.n >= 3 || t < 45 || t - s.lastT < 100) return;
+      if (Play.hintAt != null && t - Play.hintAt < 60) return;
+      if (Play.ctrl.busy && Play.ctrl.busy()) return;
+      var idle = t - s.bestT, mv = Play.moves - s.mv0;
+      var stuck = (idle >= 55 && mv >= 6) || idle >= 100;
+      if (!stuck && !info.broke) return;
+      var list = (info.broke ? [info.broke] : []).concat(info.tips || []);
+      if (mv >= 45 && idle >= 70) list.unshift(['pace', mv + ' moves since your last step forward. Slow down for a moment: find one piece you\'re completely sure about and start from there.']);
+      if (s.n >= 2) { var hn = Bank.count('hints'); if (hn) list.push(['help', 'Want a nudge? Hint shows you the next moves on this board (' + hn + ' left) — it doesn\'t cost a star.']); }
+      for (var i = 0; i < list.length; i++) {
+        var k = list[i][0]; if (s.said[k]) continue;
+        s.said[k] = 1; s.n++; s.lastT = t; this.say(list[i][1], k === 'help' ? '🧠' : k === 'pace' ? '🌿' : '💡');
+        return;
+      }
     }
   };
 
@@ -1897,7 +2002,7 @@
       try { this.ctrl = CTRL[id](L, data, api, opt); }
       catch (e) { if (saved) g.save = null; this.moves = this.time = this.hints = this.solves = 0; this.ctrl = CTRL[id](L, null, api, opt); }
       this.won = mode === 'view';
-      Store.save(); Coach.reset();
+      Store.save(); Coach.reset(); this.hintAt = null;
       $('#g-name').textContent = GAMES[id].name + (mode === 'replay' ? ' · Replay' : '');
       // big level numbers: "Level" moves up next to the game name so the number stays centred and readable
       var bigLv = level >= 10000;
@@ -1961,7 +2066,7 @@
       if (!this.ctrl || this.won || this.ctrl.busy || this.skipping) return;
       if (Safe.block()) return;
       if (!Bank.use(kind)) { Offer.show(kind); return; }
-      if (fn()) { this.hints++; if (kind === 'solves') this.solves++; D().stats.hints++; Sfx.play('hint'); this.persist(); this.stats(); requestDraw(); Store.save(); }
+      if (fn()) { this.hints++; this.hintAt = this.time; if (kind === 'solves') this.solves++; D().stats.hints++; Sfx.play('hint'); this.persist(); this.stats(); requestDraw(); Store.save(); }
       else Bank.refund(kind);
       this.tools();
     },
@@ -2071,6 +2176,7 @@
     var id = Play.id, html = '', g = Store.g(id);
     if (Play.mode === 'view') {
       html = '<button class="tool wide" data-act="replay">' + ICONS.replay + '<span class="lbl">Replay</span></button>';
+      if (!Safe.on && !DEMO) html += '<button class="tool wide" data-act="share">' + ICONS.share + '<span class="lbl">Share</span></button>';
       if (Ads && starOf(g, Play.level) < 3 && !Safe.on) html += '<button class="tool wide" data-act="fill">' + ICONS.star + '<span class="lbl">Get ★★★</span></button>';
       if (Play.level < g.max) html += '<button class="tool wide" data-act="next">' + ICONS.next + '<span class="lbl">Next level</span></button>';
     } else {
@@ -2093,6 +2199,7 @@
     else if (a === 'solve') Play.solve();
     else if (a === 'skip') Play.skip();
     else if (a === 'replay') Play.open(Play.id, Play.level, 'replay');
+    else if (a === 'share') shareLevel();
     else if (a === 'next') Play.open(Play.id, Play.level + 1);
     else if (a === 'fill') Offer.show('stars', { id: Play.id, level: Play.level });
     else if (a === 'more') { if (Safe.block()) return; $('#more-numbers').checked = D().settings.numbers; openSheet('sheet-more'); }
@@ -2330,6 +2437,23 @@
   cv.addEventListener('pointercancel', endPointer);
   cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   function visible(el) { return !!(el && el.getClientRects && el.getClientRects().length); }
+  // the visible part of the screen (it shrinks when the on-screen keyboard opens) — pop-ups stay inside it
+  (function () {
+    var vv = window.visualViewport, root = document.documentElement;
+    function upd() {
+      if (!vv) return;
+      root.style.setProperty('--vvh', Math.round(vv.height) + 'px'); root.style.setProperty('--vvt', Math.round(vv.offsetTop) + 'px');
+      var kb = window.innerHeight - vv.height > 120 && document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+      root.classList.toggle('kb', !!kb);
+    }
+    if (vv) { vv.addEventListener('resize', upd); vv.addEventListener('scroll', upd); }
+    document.addEventListener('focusin', function (e) {
+      if (!/^(INPUT|TEXTAREA)$/.test(e.target.tagName) || e.target.type === 'checkbox') return;
+      setTimeout(function () { upd(); try { e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (x) {} }, 320);
+    });
+    document.addEventListener('focusout', function () { setTimeout(upd, 120); });
+    upd();
+  })();
   // while the opening animation or the glass lock plays, nothing behind it reacts
   function overlayBusy() { var sp = document.getElementById('splash'); return (sp && !sp.classList.contains('open')) || !$('#glass').hidden; }
   function modalOpen() { return !!document.querySelector('.modal:not([hidden])'); }
@@ -2388,6 +2512,46 @@
     if (instant) hide(); else sheetTimer = setTimeout(hide, 300);
   }
   $('#scrim').addEventListener('click', function () { if (sheetOpen !== 'sheet-win') closeSheet(); });
+  // Swipe a bottom sheet down to close it (like iOS). Starts on the handle / title, or anywhere when the content is
+  // scrolled to the top; follows the finger; lets go → closes if pulled far or fast enough, otherwise springs back.
+  (function () {
+    var drag = null;
+    function bottomStyle(el) { var g = el.querySelector('.grab'); return g && getComputedStyle(g).display !== 'none'; }
+    document.addEventListener('touchstart', function (e) {
+      var el = e.target.closest && e.target.closest('.sheet.show');
+      if (!el || el.id === 'sheet-win' || e.touches.length !== 1 || !bottomStyle(el)) return;
+      if (e.target.closest('input[type=range]')) return;   // volume sliders (sideways swipes are ignored anyway)
+      var body = e.target.closest('.sheet-body');
+      drag = { el: el, y0: e.touches[0].clientY, x0: e.touches[0].clientX, t0: Date.now(), body: body, top: body ? body.scrollTop : 0, dy: 0, on: false };
+    }, { passive: true });
+    document.addEventListener('touchmove', function (e) {
+      if (!drag) return;
+      var dy = e.touches[0].clientY - drag.y0, dx = e.touches[0].clientX - drag.x0;
+      if (!drag.on) {
+        if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 8) { drag = null; return; }      // sideways: not a swipe down
+        if (dy < 6) { if (dy < -6) drag = null; return; }
+        if (drag.body && (drag.top > 0 || drag.body.scrollTop > 0)) { drag = null; return; } // let the list scroll first
+        drag.on = true; drag.el.style.transition = 'none'; drag.y0 += dy; dy = 0;
+      }
+      drag.dy = Math.max(0, dy);
+      drag.el.style.transform = 'translateY(' + drag.dy + 'px)';
+      $('#scrim').style.opacity = String(Math.max(0.15, 1 - drag.dy / (drag.el.offsetHeight || 600)));
+      if (e.cancelable) e.preventDefault();
+    }, { passive: false });
+    function end() {
+      if (!drag) return;
+      var d = drag; drag = null; if (!d.on) return;
+      var v = d.dy / Math.max(1, Date.now() - d.t0), h = d.el.offsetHeight || 600;
+      d.el.style.transition = 'transform .24s cubic-bezier(.2,.9,.25,1)'; $('#scrim').style.opacity = '';
+      if (d.dy > Math.min(150, h * 0.28) || (v > 0.55 && d.dy > 40)) {
+        d.el.style.transform = 'translateY(105%)'; closeSheet();
+        setTimeout(function () { d.el.style.transition = ''; d.el.style.transform = ''; }, 320);
+      } else {
+        d.el.style.transform = ''; setTimeout(function () { d.el.style.transition = ''; }, 260);
+      }
+    }
+    document.addEventListener('touchend', end); document.addEventListener('touchcancel', end);
+  })();
   Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (b) { b.addEventListener('click', function () { closeSheet(); }); });
 
   /* ---- Stats: play time and levels solved per day, as a chart or a calendar ---- */
@@ -2549,7 +2713,6 @@
   $('#cards').addEventListener('click', function (e) { var c = e.target.closest('.card'); if (!c) return; c.blur(); Sfx.unlock(); Play.open(c.getAttribute('data-game')); });
   $('#btn-back').addEventListener('click', goBack);
   $('#btn-restart').addEventListener('click', function () { this.blur(); Play.restart(); });
-  $('#btn-share').addEventListener('click', function () { this.blur(); shareLevel(); });
 
   /* ---- Levels ---- */
   var lvPage = 0, PER = 30;
@@ -3231,7 +3394,7 @@
   }
   if (DEBUG) {
     window.TT = {
-      Store: Store, Play: Play, Limits: Limits, Backup: Backup, Today: Today, Stats: Stats, World: World, TimeInfo: TimeInfo, renderHome: renderHome, Engine: E, Bank: Bank, CFG: CFG, InstallAsk: InstallAsk, makePicture: makePicture, sceneOf: sceneOf, Rotate: Rotate, installUrl: installUrl, Badges: Badges, Safe: Safe, Gate: Gate, Amb: Amb, starOf: starOf, setStar: setStar, appLink: appLink,
+      Store: Store, Play: Play, Limits: Limits, Backup: Backup, shareLevel: shareLevel, Today: Today, Stats: Stats, World: World, TimeInfo: TimeInfo, renderHome: renderHome, Engine: E, Bank: Bank, CFG: CFG, InstallAsk: InstallAsk, makePicture: makePicture, sceneOf: sceneOf, Rotate: Rotate, installUrl: installUrl, Badges: Badges, Safe: Safe, Gate: Gate, Amb: Amb, starOf: starOf, setStar: setStar, appLink: appLink,
       solve: function () { if (Play.ctrl) Play.ctrl.debugSolve(); },
       open: function (id, l, mode) { var g = Store.g(id); if (l > g.max) { g.max = l; g.solvedN = Math.max(g.solvedN, l - 1 - g.used); } Play.open(id, l, mode); },
       tick: function (n) { for (var i = 0; i < n; i++) { Limits.checkDay(); if (Limits.kidCounting()) { Limits.kidTick(); Today.add(Play.id); } else if (Limits.counting()) { Today.add(Play.id); Limits.tick(); Play.time++; Coach.check(Play.time); } } Play.stats(); },

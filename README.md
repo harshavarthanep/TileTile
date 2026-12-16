@@ -81,6 +81,18 @@ See **STORE-LISTING.md** (all texts to copy and paste, data-safety and age-ratin
   Connect — walls (201), long lines (261), crowded (331), 10×10 (701).
   Past the biggest boards the levels keep getting deeper: more stones in Roll, fewer colours and more walls in Connect,
   more art pieces in Slide. Checked: thousands of levels in every game, up to level 999,999,999, are all different and solvable.
+- **Slide pictures never repeat**: levels 1–66 are the classic pictures; after that every round of 66 levels adds a
+  layout (six: side by side, a trio, a pattern, a partner in the corner…), a time of day (day, sunset, night, dawn) and a
+  second picture. The first 102,960 levels all have a different picture (checked), and past that the colours, scenery
+  and tile order still differ for every level.
+- **Tips when stuck** read the board, not just the clock: what's already done (finished rows in Slide, how far the road
+  reaches in Roll, lines pointing off the board in Loop, which colour to try next in Connect) and what keeps going wrong
+  (sliding or turning the same pieces back and forth, breaking a finished row). A tip only comes after ~1 minute without
+  progress, at most 3 per level, never the same one twice, never right after a hint.
+- **Sheets** (Settings, Nature sounds, Stats, Badges, card…) close with a swipe down, like on iPhone.
+- **Pop-ups with a text field** (name, Safe Play question) move above the phone keyboard.
+- **Share** a level from a finished level (Replay · Share · Next level) or from the Solved card; the top bar while
+  playing has just Nature sounds and Restart, the same size as on Home.
 - **Tips when stuck** can be turned off (Settings).
 - **Nature sounds**: tap a ready mix (Rainy night, Forest …) to play it, tap it again to stop. The playing mix is highlighted.
 - **Stars**: a finished level with fewer than ★★★ says why (Solve used, or stars the ball missed in Roll).
